@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
           error: {
             code: "NOT_AUTHENTICATED",
             message:
-              "IB Gateway is not authenticated. Check IBeam container logs.",
+              "The Interactive Brokers gateway is not signed in. Sign in on the gateway's own page, then try again.",
           },
         },
         { status: 503 },
@@ -59,6 +59,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "accountId must be text of at most 64 characters" } }, { status: 400 });
     }
     const accountId = parsedBody.data.accountId || primaryAccount.accountId;
+    // The id becomes part of later gateway addresses, so only one the gateway itself lists is stored.
+    if (!accounts.some((a) => a.accountId === accountId)) {
+      return NextResponse.json({ success: false, error: { code: "UNKNOWN_ACCOUNT", message: "The gateway does not list this account" } }, { status: 400 });
+    }
 
     // Upsert connection
     const connection = await prisma.iBKRConnection.upsert({

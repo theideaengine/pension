@@ -72,11 +72,19 @@ export function clientIp(request: NextRequest): string {
 export function createRateLimiter(config: RateLimitConfig) {
   const { maxRequests, windowMs, keyPrefix = "rl" } = config;
 
-  return async function rateLimit(
+  const keyOf = (request: NextRequest, identifier?: string) => `${keyPrefix}:${identifier || clientIp(request)}`;
+
+  /** Takes one attempt back, for a request that should not count (a login that worked). */
+  function giveBack(request: NextRequest, identifier?: string): void {
+    const entry = memoryStore.get(keyOf(request, identifier));
+    if (entry && entry.count > 0) entry.count--;
+  }
+
+  async function rateLimit(
     request: NextRequest,
     identifier?: string,
   ): Promise<RateLimitResult> {
-    const key = `${keyPrefix}:${identifier || clientIp(request)}`;
+    const key = keyOf(request, identifier);
     const { count, resetTime } = increment(key, windowMs);
     return {
       success: count <= maxRequests,
@@ -84,7 +92,9 @@ export function createRateLimiter(config: RateLimitConfig) {
       remaining: Math.max(0, maxRequests - count),
       reset: resetTime,
     };
-  };
+  }
+
+  return Object.assign(rateLimit, { giveBack });
 }
 
 export function rateLimitResponse(

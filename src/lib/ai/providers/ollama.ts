@@ -9,6 +9,8 @@ import {
   AICompletionRequest,
   AICompletionResponse,
   AIStreamChunk,
+  AIProviderError,
+  providerFailure,
 } from "../types";
 import { fetchWithTimeout, TIMEOUTS } from "@/lib/fetchWithTimeout";
 
@@ -51,7 +53,7 @@ export class OllamaProvider implements AIProviderInterface {
   private async resolveModel(): Promise<string> {
     if (this.model) return this.model;
     const models = await this.installedModels();
-    if (models.length === 0) throw new Error("Ollama is running but has no model installed. Run: ollama pull <model>");
+    if (models.length === 0) throw new AIProviderError("Ollama is running but has no model installed. Run: ollama pull <model>");
     return models[0];
   }
 
@@ -83,7 +85,7 @@ export class OllamaProvider implements AIProviderInterface {
       }),
       timeout: TIMEOUTS.AI_COMPLETION,
     });
-    if (!response.ok) throw new Error(`Ollama error: ${response.status} ${response.statusText}`);
+    if (!response.ok) throw await providerFailure("Ollama", response);
     const data: OllamaChatResponse = await response.json();
     return {
       content: data.message.content,
@@ -110,8 +112,8 @@ export class OllamaProvider implements AIProviderInterface {
       }),
       timeout: TIMEOUTS.AI_STREAMING,
     });
-    if (!response.ok) throw new Error(`Ollama error: ${response.status} ${response.statusText}`);
-    if (!response.body) throw new Error("No response body from Ollama");
+    if (!response.ok) throw await providerFailure("Ollama", response);
+    if (!response.body) throw new AIProviderError("Ollama sent an empty answer.");
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();

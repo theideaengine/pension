@@ -81,6 +81,21 @@ export function HealthcareProjections() {
     return <PageNotice message={notice.message} onClose={notice.clear} />;
   }
 
+  if (data.baseAnnualCost === 0) {
+    return (
+      <Card sx={{ bgcolor: themeColors.surface }}>
+        <CardContent>
+          <Typography variant="h5" sx={{ color: themeColors.textPrimary, mb: 1 }}>
+            Healthcare Cost Projections
+          </Typography>
+          <Typography variant="body2" sx={{ color: themeColors.textSecondary }}>
+            Enter your healthcare expenses in {data.currency} first. The projection starts from what you pay today.
+          </Typography>
+        </CardContent>
+      </Card>
+    );
+  }
+
   const maxCost = Math.max(
     ...data.projections.map((p) => p.retirementProjectedCost),
   );
@@ -312,8 +327,7 @@ export function HealthcareProjections() {
             {data.assumptions.healthcareInflationRate}%, retirement costs
             increase by{" "}
             {((data.assumptions.retirementCostMultiplier - 1) * 100).toFixed(0)}
-            % after year 10.
-            {data.assumptions.note}
+            % after year 10. {data.assumptions.note}.
           </Typography>
         </Box>
       </CardContent>

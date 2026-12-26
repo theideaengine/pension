@@ -22,6 +22,12 @@ export interface Figure<T> {
   status: FigureStatus;
 }
 
+/**
+ * Age a total is counted to when you enter none. A planning assumption of this app, not a statistic:
+ * every screen that uses it has a field for it.
+ */
+export const DEFAULT_PLANNING_AGE = 85;
+
 // =============================================================================
 // GERMANY: gesetzliche Rentenversicherung (SGB VI)
 // =============================================================================
@@ -144,9 +150,6 @@ export const EARLIEST_AGE_LONG_INSURED: Figure<number> = {
   status: "confirmed",
 };
 
-export const WARTEZEIT_LONG_INSURED_YEARS = 35;
-export const WARTEZEIT_VERY_LONG_INSURED_YEARS = 45;
-
 /** Pension rate of 48 % (Haltelinie) stays until 1 July 2031 (Rentenpaket 2025, in force 1 Jan 2026). Information only. */
 export const HALTELINIE_RENTENNIVEAU: Figure<number> = {
   value: 0.48,
@@ -197,8 +200,9 @@ export function taxableShare(retirementYear: number): { value: number; status: F
  * Health and long-term-care contributions of a pensioner (estimate of the share the pensioner pays).
  * Health: 14.6 % general rate, the pension insurance pays half; the average additional contribution of
  * 2.9 % (2026) is also split half and half. Your own health fund sets its real additional rate.
- * Care: 3.6 %, paid in full by the pensioner, plus 0.6 points without children.
- * Source health: https://www.bundesgesundheitsministerium.de/beitraege (confirmed). Care rate: advice pages only.
+ * Care: 3.6 %, paid in full by the pensioner, plus 0.6 points without children (SGB XI section 55 (3)),
+ * except for people born before 1940. Not modelled: the reduction of 0.25 points for each child from the
+ * second to the fifth while that child is under 25.
  */
 export const KRANKENVERSICHERUNG_RENTNER: Figure<{ general: number; averageAdditional: number }> = {
   value: { general: 0.146, averageAdditional: 0.029 },
@@ -206,11 +210,12 @@ export const KRANKENVERSICHERUNG_RENTNER: Figure<{ general: number; averageAddit
   source: "https://www.bundesgesundheitsministerium.de/beitraege",
   status: "confirmed",
 };
-export const PFLEGEVERSICHERUNG_RENTNER: Figure<{ rate: number; childlessSurcharge: number }> = {
-  value: { rate: 0.036, childlessSurcharge: 0.006 },
-  validFrom: "2026-01-01",
-  source: "none: only seen on health-insurer advice pages, not on an official page",
-  status: "not-confirmed",
+export const PFLEGEVERSICHERUNG_RENTNER: Figure<{ rate: number; childlessSurcharge: number; surchargeFromBirthYear: number }> = {
+  value: { rate: 0.036, childlessSurcharge: 0.006, surchargeFromBirthYear: 1940 },
+  validFrom: "2025-01-01",
+  // The surcharge and the birth year: https://www.gesetze-im-internet.de/sgb_11/__55.html
+  source: "https://www.gesetze-im-internet.de/pbav_2025/__1.html",
+  status: "confirmed",
 };
 
 // =============================================================================

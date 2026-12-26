@@ -103,7 +103,7 @@ Wait until <http://localhost:3174> answers, then run the four restore commands a
 
 ## Optional features
 
-All are off until you set them. When one is off, the app says so and everything else keeps working. Put the settings in a file named `.env` next to `docker-compose.yml` (see `.env.example`).
+The AI adviser uses Ollama as soon as it finds it running with a model installed; everything else is off until you set it. When one is off, the app says so and everything else keeps working. Put the settings in a file named `.env` next to `docker-compose.yml` (see `.env.example`).
 
 | Feature | Setting | What leaves your computer |
 |---|---|---|
@@ -115,7 +115,7 @@ All are off until you set them. When one is off, the app says so and everything 
 
 The Finnhub key is sent in the address of each request, as Finnhub requires. The app does not log it. Exchange rates are never fetched: where a second currency appears you type the rate yourself.
 
-Ollama on Linux Docker Engine is reached through `host.docker.internal` (set in `docker-compose.yml`); on rootless Docker or very old versions it may not resolve, then set `OLLAMA_URL` to an address that does.
+On Linux, Ollama listens on 127.0.0.1 only, which the container cannot reach. Start it so that it also listens on the address of the Docker bridge (for example `OLLAMA_HOST=172.17.0.1`). The app reaches it through `host.docker.internal` (set in `docker-compose.yml`); on rootless Docker or very old versions that name may not resolve, then set `OLLAMA_URL` to an address that does. Not tested on Linux.
 
 Broker access is read-only: the app reads positions, balances and dividends. It never places orders.
 
@@ -154,7 +154,7 @@ Not tested: other operating systems, a real Trading 212 or Interactive Brokers a
 ```bash
 npm ci --include=dev
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db migrate
-docker compose exec db sh -c 'cat /run/pension/postgres_password'   # then fill .env from .env.example
+docker compose exec db sh -c "cat /run/pension/postgres_password"   # then fill .env from .env.example
 npx prisma generate
 npm run dev                  # http://localhost:3174
 npm run typecheck

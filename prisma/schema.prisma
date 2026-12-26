@@ -735,6 +735,8 @@ model GermanPension {
   lifeExpectancy  Int           @default(85) @map("life_expectancy")
   hasLongInsuredPeriod     Boolean @default(false) @map("has_long_insured_period")
   hasVeryLongInsuredPeriod Boolean @default(false) @map("has_very_long_insured_period")
+  /// No children: the care insurance surcharge applies
+  childless       Boolean       @default(false)
   /// Expected yearly gross earnings until retirement, in today's money
   futureAnnualIncome Decimal? @map("future_annual_income") @db.Decimal(18, 2)
 

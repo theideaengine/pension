@@ -31,8 +31,8 @@ export async function fetchQuotes(symbols: string[]): Promise<Record<string, Quo
   for (const symbol of symbols) {
     try {
       const [quoteRes, profileRes] = await Promise.all([
-        fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${key}`),
-        fetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${key}`),
+        fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${key}`, { signal: AbortSignal.timeout(10_000) }),
+        fetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${key}`, { signal: AbortSignal.timeout(10_000) }),
       ]);
       const quote = await quoteRes.json();
       const profile = await profileRes.json();

@@ -10,6 +10,7 @@
  */
 
 import {
+  DEFAULT_PLANNING_AGE,
   UK_CLASS_3_WEEKLY,
   UK_DEFERRAL_RATE_PER_9_WEEKS,
   UK_NEW_STATE_PENSION_WEEKLY,
@@ -31,9 +32,10 @@ const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
 /**
  * State Pension age from the date of birth (Pensions Acts 1995, 2007, 2014; timetable on gov.uk).
  *  - born 6 Oct 1954 to 5 Apr 1960: 66
- *  - born 6 Apr 1960 to 5 Mar 1961: 66 and 1 to 11 months (pension date = the 6th of the month, set per birth month)
+ *  - born 6 Apr 1960 to 5 Mar 1961: 66 and 1 to 11 months, counted from the birthday. When the month is too
+ *    short its last day counts (gov.uk: born 31 July 1960, 66 years and 4 months on 30 November 2026)
  *  - born 6 Mar 1961 to 5 Apr 1977: 67
- *  - born 6 Apr 1977 to 5 Apr 1978: 67 and 1 to 12 months (same method)
+ *  - born 6 Apr 1977 to 5 Apr 1978: a fixed date, the 6th of a month, one for each month of birth
  *  - born from 6 Apr 1978: 68 (scheduled; the government has not legislated it beyond what is on gov.uk)
  * Born before 6 Oct 1954 is not supported: other rules apply and most of those people are retired.
  */
@@ -57,7 +59,8 @@ export function getStatePensionAge(birthDate: Date): StatePensionAge {
   } else if (b < utc(1961, 2, 6).getTime()) {
     const k0 = (y - 1960) * 12 + (m - 3) - (d < 6 ? 1 : 0);
     const k = k0 + 1;
-    date = utc(1960, 3 + k0 + 66 * 12 + k, 6);
+    const lastDay = utc(y, m + 66 * 12 + k + 1, 0).getUTCDate();
+    date = utc(y, m + 66 * 12 + k, Math.min(d, lastDay));
     nominal = { years: 66, months: k };
   } else if (b < utc(1977, 3, 6).getTime()) {
     date = utc(y + 67, m, d);
@@ -147,7 +150,7 @@ export function calculateUKPension(inputs: UKPensionInputs): UKPensionResult {
 
   const spaDate = new Date(spa.date + "T00:00:00Z");
   const yearsToSPA = Math.max(0, (spaDate.getTime() - asOf.getTime()) / (365.25 * 24 * 3600 * 1000));
-  const lifeExpectancy = inputs.lifeExpectancy ?? 85;
+  const lifeExpectancy = inputs.lifeExpectancy ?? DEFAULT_PLANNING_AGE;
   const ageAtStart = spa.years + spa.months / 12 + deferralWeeks / 52;
   const lifetime = annual * Math.max(0, lifeExpectancy - ageAtStart);
 

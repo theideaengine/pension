@@ -32,6 +32,8 @@ export interface GermanPensionInputs {
   hasLongInsuredPeriod?: boolean;
   /** 45 years of qualifying time: retirement before the standard age without deductions from a set age. */
   hasVeryLongInsuredPeriod?: boolean;
+  /** No children: care insurance costs 0.6 points more. */
+  childless?: boolean;
   lifeExpectancy?: number;
   /** Day the calculation is made; defaults to now. */
   asOf?: Date;

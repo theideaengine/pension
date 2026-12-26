@@ -7,6 +7,7 @@
 
 import {
   AIProvider,
+  AIProviderError,
   AIProviderInterface,
   AICompletionRequest,
   AICompletionResponse,
@@ -15,6 +16,8 @@ import {
 import { OllamaProvider } from "./providers/ollama";
 import { ClaudeProvider } from "./providers/claude";
 import { OpenAIProvider } from "./providers/openai";
+
+const NO_PROVIDER = "No AI is available: start Ollama with a model installed, or set an API key (see the README).";
 
 export interface OrchestratorConfig {
   preferredProvider?: AIProvider;
@@ -129,7 +132,7 @@ export class AIOrchestrator {
       }
     }
 
-    throw lastError || new Error("No AI providers available");
+    throw lastError || new AIProviderError(NO_PROVIDER);
   }
 
   /**
@@ -176,7 +179,7 @@ export class AIOrchestrator {
       }
     }
 
-    throw lastError || new Error("No AI providers available");
+    throw lastError || new AIProviderError(NO_PROVIDER);
   }
 
   /**

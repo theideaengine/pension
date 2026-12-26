@@ -1,8 +1,7 @@
 /**
  * IBKR REST API Client
  *
- * Communicates with IB Gateway (IBeam) for live portfolio data.
- * IB Gateway runs as a Docker container and exposes a REST API on port 5000.
+ * Reads live portfolio data from the Client Portal Gateway you run yourself (IBKR_GATEWAY_URL).
  *
  * API docs: https://www.interactivebrokers.com/api/doc.html
  */
@@ -127,6 +126,7 @@ async function ibkrFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const url = `${IB_GATEWAY_URL}/v1/api${path}`;
 
   const response = await fetch(url, {
+    signal: AbortSignal.timeout(20_000),
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -136,7 +136,7 @@ async function ibkrFetch<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const text = await response.text().catch(() => "Unknown error");
-    throw new Error(`IBKR API error ${response.status}: ${text}`);
+    throw new Error(`IBKR API error ${response.status}: ${text.slice(0, 200)}`);
   }
 
   return response.json() as Promise<T>;

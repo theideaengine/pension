@@ -17,6 +17,7 @@ export function GermanPensionCalculator() {
   const [retirementAge, setRetirementAge] = useState("");
   const [long35, setLong35] = useState(false);
   const [long45, setLong45] = useState(false);
+  const [childless, setChildless] = useState(false);
   const [lifeExpectancy, setLifeExpectancy] = useState("85");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiFailure | null>(null);
@@ -40,6 +41,7 @@ export function GermanPensionCalculator() {
       plannedRetirementAge: retirementAge !== "" ? Number(retirementAge) : undefined,
       hasLongInsuredPeriod: long35 || long45,
       hasVeryLongInsuredPeriod: long45,
+      childless,
       lifeExpectancy: lifeExpectancy !== "" ? Number(lifeExpectancy) : undefined,
     };
     try {
@@ -89,6 +91,7 @@ export function GermanPensionCalculator() {
         <NumberField label="Planned retirement age (years, 63.5 = 63 years 6 months)" value={retirementAge} onChange={setRetirementAge} min={60} max={75} hint="Empty = standard retirement age." />
         <Check label="I have 35 years of qualifying time (retirement from 63, with deductions)" checked={long35} onChange={setLong35} />
         <Check label="I have 45 years of qualifying time (earlier retirement without deductions from a set age)" checked={long45} onChange={setLong45} />
+        <Check label="I have no children (care insurance costs 0.6 points more)" checked={childless} onChange={setChildless} />
         <NumberField label="Planning until age" value={lifeExpectancy} onChange={setLifeExpectancy} min={60} max={110} />
         <button type="submit" className="btn-primary" disabled={busy}>
           {busy ? "Calculating..." : "Calculate"}
@@ -121,6 +124,7 @@ export function GermanPensionCalculator() {
                   futureAnnualIncome: futureIncome !== "" ? Number(futureIncome) : undefined,
                   hasLongInsuredPeriod: long35 || long45,
                   hasVeryLongInsuredPeriod: long45,
+                  childless,
                 }),
                 "Saving failed",
               );
@@ -151,7 +155,7 @@ export function GermanPensionCalculator() {
               <Row label="Taxable share of the pension (for your retirement year)" value={`${(result.taxablePercentage * 100).toFixed(1)} %`} />
             )}
             <p className="form-hint">
-              Income tax depends on all your other income and is not calculated. The contribution rates are averages: your health fund sets its own additional rate. Not modelled: Grundrente, credits for child-raising or study, years in the former East before 2025.
+              Income tax depends on all your other income and is not calculated. The contribution rates are averages: your health fund sets its own additional rate. Not modelled: lower care contributions with two or more children under 25, Grundrente, credits for child-raising or study, years in the former East before 2025.
             </p>
           </div>
         )}

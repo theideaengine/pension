@@ -9,6 +9,10 @@ import { loginSchema } from "@/lib/validation/schemas";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { logger } from "@/lib/logger";
 
+// A real hash (cost 12) of a throwaway text. An unknown address is checked against it, so the answer takes
+// as long as for a real one and nobody can time which addresses have a login.
+const DUMMY_HASH = "$2b$12$BwSQb.begMCVRZmtjSTIwOCWPEzdaa57btFgQ0mOH//FQKSQLhHJ2";
+
 export async function POST(request: NextRequest) {
   try {
     const limited = await authRateLimit(request);
@@ -23,8 +27,9 @@ export async function POST(request: NextRequest) {
     }
 
     const user = await getUserByEmail(email);
+    const passwordOk = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
     // Demo users have a random password nobody knows, so they can never be signed into here.
-    if (!user || !user.isActive || user.role === "DEMO" || !(await verifyPassword(password, user.passwordHash))) {
+    if (!user || !user.isActive || user.role === "DEMO" || !passwordOk) {
       await recordFailedLogin(email);
       return apiError("Invalid email or password", 401);
     }
@@ -32,6 +37,8 @@ export async function POST(request: NextRequest) {
     await clearLockout(email);
     await createSession(user.id, request.headers.get("user-agent") || undefined, clientIp(request));
     await updateLastLogin(user.id);
+    // The limit is there for guesses: signing in and out on one day must not lock the owner out.
+    authRateLimit.giveBack(request);
 
     return apiSuccess({ user: { id: user.id, email: user.email, name: user.name, role: user.role } });
   } catch (error) {

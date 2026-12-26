@@ -141,7 +141,7 @@ function getEncryptionKey(): Buffer {
 /** Returns `iv:authTag:ciphertext` (hex). */
 export function encryptSensitiveData(plaintext: string): string {
   const iv = randomBytes(16);
-  const cipher = createCipheriv("aes-256-gcm", getEncryptionKey(), iv);
+  const cipher = createCipheriv("aes-256-gcm", getEncryptionKey(), iv, { authTagLength: 16 });
   let encrypted = cipher.update(plaintext, "utf8", "hex");
   encrypted += cipher.final("hex");
   return `${iv.toString("hex")}:${cipher.getAuthTag().toString("hex")}:${encrypted}`;
@@ -150,7 +150,7 @@ export function encryptSensitiveData(plaintext: string): string {
 export function decryptSensitiveData(encrypted: string): string {
   const [ivHex, authTagHex, ciphertext] = encrypted.split(":");
   if (!ivHex || !authTagHex || !ciphertext) throw new Error("Invalid encrypted format");
-  const decipher = createDecipheriv("aes-256-gcm", getEncryptionKey(), Buffer.from(ivHex, "hex"));
+  const decipher = createDecipheriv("aes-256-gcm", getEncryptionKey(), Buffer.from(ivHex, "hex"), { authTagLength: 16 });
   decipher.setAuthTag(Buffer.from(authTagHex, "hex"));
   let decrypted = decipher.update(ciphertext, "hex", "utf8");
   decrypted += decipher.final("utf8");

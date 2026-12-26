@@ -84,10 +84,7 @@ export async function GET(request: NextRequest) {
       baseAnnualCost = totalHistorical / historicalExpenses.length;
     }
 
-    // If still no data, use a reasonable default
-    if (baseAnnualCost === 0) {
-      baseAnnualCost = 2400; // a default of 200 a month when nothing is entered
-    }
+    // Nothing entered: the projection stays at zero and the page says so. No cost is invented.
 
     // Project future costs with inflation
     const projections = [];
@@ -107,8 +104,8 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Calculate retirement healthcare needs (age 65+ typically higher costs)
-    const retirementMultiplier = 1.5; // Healthcare costs typically increase 50% in retirement
+    // Assumption of this app, shown on the page: half as much again from year 10 on
+    const retirementMultiplier = 1.5;
     const retirementProjections = projections.map((p, i) => ({
       ...p,
       retirementProjectedCost:

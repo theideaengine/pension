@@ -5,6 +5,7 @@
  * Handles contribution history, calculation caching, and gap analysis.
  */
 
+import { DEFAULT_PLANNING_AGE } from "../calculators/constants";
 import { prisma } from "../prisma";
 import type { Prisma } from "@prisma/client";
 
@@ -36,6 +37,7 @@ export async function createGermanPension(
     lifeExpectancy?: number;
     hasLongInsuredPeriod?: boolean;
     hasVeryLongInsuredPeriod?: boolean;
+    childless?: boolean;
     futureAnnualIncome?: number;
   },
 ) {
@@ -48,9 +50,10 @@ export async function createGermanPension(
       statementDate: data.statementDate,
       statementMonthlyPension: data.statementMonthlyPension,
       plannedRetirementAge: data.plannedRetirementAge,
-      lifeExpectancy: data.lifeExpectancy || 85,
+      lifeExpectancy: data.lifeExpectancy || DEFAULT_PLANNING_AGE,
       hasLongInsuredPeriod: data.hasLongInsuredPeriod ?? false,
       hasVeryLongInsuredPeriod: data.hasVeryLongInsuredPeriod ?? false,
+      childless: data.childless ?? false,
       futureAnnualIncome: data.futureAnnualIncome,
     },
     include: { contributions: true },
@@ -96,6 +99,7 @@ export async function updateGermanPension(
     lifeExpectancy: number;
     hasLongInsuredPeriod: boolean;
     hasVeryLongInsuredPeriod: boolean;
+    childless: boolean;
     futureAnnualIncome: number;
   }>,
 ) {
@@ -265,7 +269,7 @@ export async function createGapAnalysis(
       germanPensionId: data.germanPensionId,
       currentAge: data.currentAge,
       retirementAge: data.retirementAge,
-      lifeExpectancy: data.lifeExpectancy || 85,
+      lifeExpectancy: data.lifeExpectancy || DEFAULT_PLANNING_AGE,
       desiredMonthlyIncome: data.desiredMonthlyIncome,
       currency: data.currency || "EUR",
       expectedMonthlyPension: data.expectedMonthlyPension,

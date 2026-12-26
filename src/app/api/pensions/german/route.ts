@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
     }
     const userId = session.userId;
 
-    const body = await readModelBody(request, "GermanPension", ["name","birthDate","currentEntgeltpunkte","statementDate","statementMonthlyPension","plannedRetirementAge","lifeExpectancy","hasLongInsuredPeriod","hasVeryLongInsuredPeriod","futureAnnualIncome"], {"required":["birthDate"]});
+    const body = await readModelBody(request, "GermanPension", ["name","birthDate","currentEntgeltpunkte","statementDate","statementMonthlyPension","plannedRetirementAge","lifeExpectancy","hasLongInsuredPeriod","hasVeryLongInsuredPeriod","childless","futureAnnualIncome"], {"required":["birthDate"]});
     if (body instanceof NextResponse) return body;
 
     if (!body.birthDate) {
@@ -59,6 +59,7 @@ export async function POST(request: NextRequest) {
       lifeExpectancy: body.lifeExpectancy,
       hasLongInsuredPeriod: body.hasLongInsuredPeriod,
       hasVeryLongInsuredPeriod: body.hasVeryLongInsuredPeriod,
+      childless: body.childless,
       futureAnnualIncome: body.futureAnnualIncome,
     });
 

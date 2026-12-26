@@ -7,7 +7,7 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { requireUser, AuthError } from "@/lib/authorize";
 import { chatRequestSchema } from "@/lib/validation/schemas";
-import { getAIOrchestrator, buildSystemPrompt, AIMessage } from "@/lib/ai";
+import { getAIOrchestrator, buildSystemPrompt, AIMessage, AIProviderError } from "@/lib/ai";
 import { aiChatRateLimit, withRateLimit } from "@/lib/rateLimit";
 
 // POST /api/ai/chat/stream - Stream AI response
@@ -385,8 +385,13 @@ export async function POST(request: NextRequest) {
             }
           }
         } catch (error) {
+          logger.error("Chat stream failed", {
+            error: error instanceof Error ? error.message : String(error),
+          });
           const errorMessage =
-            error instanceof Error ? error.message : "Unknown error";
+            error instanceof AIProviderError
+              ? error.message
+              : "The answer could not be finished. Please try again.";
           controller.enqueue(
             encoder.encode(
               `data: ${JSON.stringify({ type: "error", error: errorMessage })}\n\n`,

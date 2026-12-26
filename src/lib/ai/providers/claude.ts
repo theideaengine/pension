@@ -8,6 +8,8 @@ import {
   AICompletionRequest,
   AICompletionResponse,
   AIStreamChunk,
+  AIProviderError,
+  providerFailure,
 } from "../types";
 import { fetchWithTimeout, TIMEOUTS } from "@/lib/fetchWithTimeout";
 
@@ -66,7 +68,7 @@ export class ClaudeProvider implements AIProviderInterface {
 
   async complete(request: AICompletionRequest): Promise<AICompletionResponse> {
     if (!this.apiKey) {
-      throw new Error("Claude API key not configured");
+      throw new AIProviderError("The Claude API key is not set.");
     }
 
     const messages: ClaudeMessage[] = request.messages.map((m) => ({
@@ -97,8 +99,7 @@ export class ClaudeProvider implements AIProviderInterface {
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Claude error: ${response.status} - ${error}`);
+      throw await providerFailure("Claude", response);
     }
 
     const data: ClaudeResponse = await response.json();
@@ -119,7 +120,7 @@ export class ClaudeProvider implements AIProviderInterface {
 
   async *stream(request: AICompletionRequest): AsyncGenerator<AIStreamChunk> {
     if (!this.apiKey) {
-      throw new Error("Claude API key not configured");
+      throw new AIProviderError("The Claude API key is not set.");
     }
 
     const messages: ClaudeMessage[] = request.messages.map((m) => ({
@@ -151,12 +152,11 @@ export class ClaudeProvider implements AIProviderInterface {
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Claude error: ${response.status} - ${error}`);
+      throw await providerFailure("Claude", response);
     }
 
     if (!response.body) {
-      throw new Error("No response body from Claude");
+      throw new AIProviderError("Claude sent an empty answer.");
     }
 
     const reader = response.body.getReader();

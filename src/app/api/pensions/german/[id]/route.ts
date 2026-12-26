@@ -75,7 +75,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     if (!userId) {
       return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
     }
-    const body = await readModelBody(request, "GermanPension", ["name","birthDate","currentEntgeltpunkte","statementDate","statementMonthlyPension","plannedRetirementAge","lifeExpectancy","hasLongInsuredPeriod","hasVeryLongInsuredPeriod","futureAnnualIncome"], {"partial":true});
+    const body = await readModelBody(request, "GermanPension", ["name","birthDate","currentEntgeltpunkte","statementDate","statementMonthlyPension","plannedRetirementAge","lifeExpectancy","hasLongInsuredPeriod","hasVeryLongInsuredPeriod","childless","futureAnnualIncome"], {"partial":true});
     if (body instanceof NextResponse) return body;
 
     // Check if record exists
@@ -109,6 +109,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       updateData.hasLongInsuredPeriod = !!body.hasLongInsuredPeriod;
     if (body.hasVeryLongInsuredPeriod !== undefined)
       updateData.hasVeryLongInsuredPeriod = !!body.hasVeryLongInsuredPeriod;
+    if (body.childless !== undefined)
+      updateData.childless = !!body.childless;
     if (body.futureAnnualIncome !== undefined)
       updateData.futureAnnualIncome = body.futureAnnualIncome;
 
@@ -224,6 +226,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       lifeExpectancy: pension.lifeExpectancy,
       hasLongInsuredPeriod: pension.hasLongInsuredPeriod,
       hasVeryLongInsuredPeriod: pension.hasVeryLongInsuredPeriod,
+      childless: pension.childless,
       futureAnnualIncome: pension.futureAnnualIncome ? Number(pension.futureAnnualIncome) : undefined,
     });
 

@@ -92,7 +92,7 @@ export async function getOverview(userId: string, now: Date = new Date()): Promi
         ? {
             name: german.name,
             monthlyGrossEUR: germanMonthly,
-            monthlyAfterHealthCareEUR: germanMonthly === null ? null : Math.round(germanMonthly * (1 - healthAndCareDeductionRate(false)) * 100) / 100,
+            monthlyAfterHealthCareEUR: germanMonthly === null ? null : Math.round(germanMonthly * (1 - healthAndCareDeductionRate(german)) * 100) / 100,
             retirementAge: num(german.plannedRetirementAge) ?? num(german.regelaltersgrenze),
             entgeltpunkte: num(german.calculatedEntgeltpunkte) ?? num(german.currentEntgeltpunkte),
             calculatedAt: german.lastCalculatedAt?.toISOString() ?? null,

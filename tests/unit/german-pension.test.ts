@@ -6,6 +6,7 @@ import {
   calculateGermanPension,
   calculateOptimalRetirement,
   calculateZugangsfaktor,
+  healthAndCareDeductionRate,
   monthlyPensionFromFactors,
   regelaltersgrenze,
   RetirementAgeNotAllowedError,
@@ -164,7 +165,19 @@ describe("full calculation", () => {
   it("net figure takes off health and care contributions but not income tax", () => {
     const r = calculateGermanPension({ birthDate, currentEntgeltpunkte: 30, plannedRetirementAge: 67, asOf: AS_OF });
     expect(r.estimatedNetMonthlyBeforeTax).toBeCloseTo(r.monthlyPension - r.healthAndCareDeduction, 2);
-    expect(r.healthAndCareDeduction / r.monthlyPension).toBeCloseTo((0.146 + 0.029) / 2 + 0.036 + 0.006 * 0, 4);
+    expect(r.healthAndCareDeduction / r.monthlyPension).toBeCloseTo((0.146 + 0.029) / 2 + 0.036, 4);
+  });
+
+  it("people without children pay 0.6 points more for care, except those born before 1940", () => {
+    const rate = (born: string, childless?: boolean) => healthAndCareDeductionRate({ birthDate: new Date(`${born}T00:00:00Z`), childless });
+    expect(rate("1965-01-01", true) - rate("1965-01-01", false)).toBeCloseTo(0.006, 10);
+    expect(rate("1965-01-01")).toBe(rate("1965-01-01", false));
+    expect(rate("1939-12-31", true)).toBe(rate("1939-12-31", false));
+    const base = { birthDate, currentEntgeltpunkte: 30, plannedRetirementAge: 67, asOf: AS_OF };
+    const withChildren = calculateGermanPension(base);
+    const without = calculateGermanPension({ ...base, childless: true });
+    expect(without.monthlyPension).toBe(withChildren.monthlyPension);
+    expect(without.healthAndCareDeduction - withChildren.healthAndCareDeduction).toBeCloseTo(withChildren.monthlyPension * 0.006, 1);
   });
 
   it("taxable share: 84 % for 2026 retirees, +0.5 points a year", () => {

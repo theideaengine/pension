@@ -8,6 +8,8 @@ import {
   AICompletionRequest,
   AICompletionResponse,
   AIStreamChunk,
+  AIProviderError,
+  providerFailure,
 } from "../types";
 import { fetchWithTimeout, TIMEOUTS } from "@/lib/fetchWithTimeout";
 
@@ -66,7 +68,7 @@ export class OpenAIProvider implements AIProviderInterface {
 
   async complete(request: AICompletionRequest): Promise<AICompletionResponse> {
     if (!this.apiKey) {
-      throw new Error("OpenAI API key not configured");
+      throw new AIProviderError("The OpenAI API key is not set.");
     }
 
     const messages: OpenAIMessage[] = [];
@@ -100,8 +102,7 @@ export class OpenAIProvider implements AIProviderInterface {
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`OpenAI error: ${response.status} - ${error}`);
+      throw await providerFailure("OpenAI", response);
     }
 
     const data: OpenAIResponse = await response.json();
@@ -121,7 +122,7 @@ export class OpenAIProvider implements AIProviderInterface {
 
   async *stream(request: AICompletionRequest): AsyncGenerator<AIStreamChunk> {
     if (!this.apiKey) {
-      throw new Error("OpenAI API key not configured");
+      throw new AIProviderError("The OpenAI API key is not set.");
     }
 
     const messages: OpenAIMessage[] = [];
@@ -156,12 +157,11 @@ export class OpenAIProvider implements AIProviderInterface {
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`OpenAI error: ${response.status} - ${error}`);
+      throw await providerFailure("OpenAI", response);
     }
 
     if (!response.body) {
-      throw new Error("No response body from OpenAI");
+      throw new AIProviderError("OpenAI sent an empty answer.");
     }
 
     const reader = response.body.getReader();

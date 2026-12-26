@@ -93,6 +93,18 @@ describe("limits", () => {
     expect((await limiter(req, "k1")).success).toBe(false);
     expect((await limiter(req, "k2")).success).toBe(true);
   });
+  it("gives one attempt back, and never goes below zero", async () => {
+    const limiter = createRateLimiter({ maxRequests: 2, windowMs: 60000, keyPrefix: "back" });
+    const req = new NextRequest("http://localhost/x");
+    limiter.giveBack(req);
+    for (let i = 0; i < 6; i++) {
+      expect((await limiter(req)).success).toBe(true);
+      limiter.giveBack(req);
+    }
+    await limiter(req);
+    await limiter(req);
+    expect((await limiter(req)).success).toBe(false);
+  });
   it("login lockout starts after 3 failures and clears", async () => {
     const mail = "lock@example.com";
     await recordFailedLogin(mail);

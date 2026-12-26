@@ -4,6 +4,32 @@
 
 export type AIProvider = "ollama" | "claude" | "openai";
 
+/** A failure whose message is written by this app and may be shown to the user. */
+export class AIProviderError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AIProviderError";
+  }
+}
+
+/**
+ * The failure of a provider in plain words. Its own text is not passed on: it can repeat parts of
+ * the API key or of the question. Only the status and the short error code are used.
+ */
+export async function providerFailure(name: string, response: Response): Promise<AIProviderError> {
+  const body = (await response.json().catch(() => null)) as { error?: { code?: unknown; type?: unknown } } | null;
+  const code = [body?.error?.code, body?.error?.type].find((c): c is string => typeof c === "string" && /^[a-z_]{1,60}$/.test(c));
+  const hint =
+    response.status === 401 || response.status === 403
+      ? " Check the API key."
+      : response.status === 429
+        ? " Its rate limit or credit is used up."
+        : response.status >= 500
+          ? " The fault is on its side, try again later."
+          : "";
+  return new AIProviderError(`${name} did not answer (HTTP ${response.status}${code ? `, ${code}` : ""}).${hint}`);
+}
+
 export interface AIMessage {
   role: "user" | "assistant" | "system";
   content: string;

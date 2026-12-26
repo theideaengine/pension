@@ -19,12 +19,8 @@ export const TIMEOUTS = {
   AI_COMPLETION: 60_000,
   /** AI streaming requests - 120 seconds (for long responses) */
   AI_STREAMING: 120_000,
-  /** Banking/Plaid API calls - 30 seconds */
-  BANKING: 30_000,
   /** Quick health checks - 5 seconds */
   HEALTH_CHECK: 5_000,
-  /** Stripe payment calls - 30 seconds */
-  PAYMENT: 30_000,
 } as const;
 
 /**

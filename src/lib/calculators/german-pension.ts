@@ -22,6 +22,7 @@ import type {
   RetirementScenario,
 } from "./types";
 import {
+  DEFAULT_PLANNING_AGE,
   EARLIEST_AGE_LONG_INSURED,
   KRANKENVERSICHERUNG_RENTNER,
   latestFigureYear,
@@ -150,10 +151,11 @@ export function annualEntgeltpunkteToday(annualIncome: number, today: Date = new
 }
 
 /** Estimated health and care contributions a pensioner pays on the gross pension (income tax excluded). */
-export function healthAndCareDeductionRate(childless: boolean): number {
+export function healthAndCareDeductionRate(person: { childless?: boolean; birthDate: Date }): number {
   const kv = KRANKENVERSICHERUNG_RENTNER.value;
   const pv = PFLEGEVERSICHERUNG_RENTNER.value;
-  return (kv.general + kv.averageAdditional) / 2 + pv.rate + (childless ? pv.childlessSurcharge : 0);
+  const surcharge = person.childless && person.birthDate.getUTCFullYear() >= pv.surchargeFromBirthYear;
+  return (kv.general + kv.averageAdditional) / 2 + pv.rate + (surcharge ? pv.childlessSurcharge : 0);
 }
 
 function wholeMonthsBetween(from: Date, to: Date): number {
@@ -165,7 +167,7 @@ export function calculateGermanPension(inputs: GermanPensionInputs): PensionCalc
   const birthYear = inputs.birthDate.getUTCFullYear();
   const rag = regelaltersgrenzeMonths(birthYear);
   const retirementMonths = Math.round((inputs.plannedRetirementAge ?? rag / 12) * 12);
-  const lifeExpectancy = inputs.lifeExpectancy ?? 85;
+  const lifeExpectancy = inputs.lifeExpectancy ?? DEFAULT_PLANNING_AGE;
 
   const zf = calculateZugangsfaktor(birthYear, retirementMonths, {
     longInsured: inputs.hasLongInsuredPeriod,
@@ -199,7 +201,7 @@ export function calculateGermanPension(inputs: GermanPensionInputs): PensionCalc
     Date.UTC(birthYear, inputs.birthDate.getUTCMonth() + retirementMonths, 1),
   ).getUTCFullYear();
   const share = taxableShare(retirementYear);
-  const deduction = monthly * healthAndCareDeductionRate(false);
+  const deduction = monthly * healthAndCareDeductionRate(inputs);
 
   const notes: string[] = [];
   if (share === null) {
@@ -250,7 +252,7 @@ function allowedAges(inputs: GermanPensionInputs, maxAge: number): number[] {
 export function calculateOptimalRetirement(inputs: GermanPensionInputs): OptimalRetirementAnalysis {
   const birthYear = inputs.birthDate.getUTCFullYear();
   const rag = regelaltersgrenzeMonths(birthYear);
-  const lifeExpectancy = inputs.lifeExpectancy ?? 85;
+  const lifeExpectancy = inputs.lifeExpectancy ?? DEFAULT_PLANNING_AGE;
 
   const scenarios: RetirementScenario[] = [];
   for (const months of allowedAges(inputs, Math.min(70, lifeExpectancy - 1))) {

@@ -19,6 +19,7 @@ export const germanInputSchema = z.object({
   plannedRetirementAge: finite.min(60).max(75).optional(),
   hasLongInsuredPeriod: z.boolean().optional(),
   hasVeryLongInsuredPeriod: z.boolean().optional(),
+  childless: z.boolean().optional(),
   lifeExpectancy: finite.min(60).max(110).optional(),
 });
 
