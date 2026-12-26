@@ -1,0 +1,5 @@
+# For working on the code: publishes the database on this computer only.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db migrate
+services:
+  db:
+    ports: ["127.0.0.1:15474:5432"]

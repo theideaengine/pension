@@ -1,0 +1,1606 @@
+// Pension planner - Prisma schema (PostgreSQL).
+// Every record that belongs to a person carries a userId. The app reads and writes only the signed-in user's rows.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  name          String?
+  isActive      Boolean   @default(true) @map("is_active")
+  role          UserRole  @default(USER)
+
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  lastLoginAt   DateTime? @map("last_login_at")
+
+  sessions      Session[]
+
+  accounts      FinancialAccount[]
+  holdings      PortfolioHolding[]
+  transactions  Transaction[]
+  dividends     Dividend[]
+
+  goals         FinancialGoal[]
+  budgetCategories BudgetCategory[]
+  budgetItems   BudgetItem[]
+  cashFlowItems CashFlowItem[]
+
+  scenarios     Scenario[]
+  monteCarloSims MonteCarloSimulation[]
+  pensions      PensionTracking[]
+  retirementDestinations RetirementDestination[]
+
+  germanPensions    GermanPension[]
+  gapAnalyses       PensionGapAnalysis[]
+  ukPensions        UKPension[]
+
+  aiConversations AIConversation[]
+  aiInsights    AIInsight[]
+
+  currencyPreference CurrencyPreference?
+
+  healthcareExpenses HealthcareExpense[]
+  estatePlans   EstatePlan[]
+  estateBeneficiaries EstateBeneficiary[]
+  properties    Property[]
+  mortgages     Mortgage[]
+
+  ibkrConnection IBKRConnection?
+  advisorSettings AdvisorSettings?
+  trading212Config Trading212Config?
+
+  @@map("users")
+}
+
+/// Failed sign-ins per e-mail address, in the database so that a restart does not clear a lock. Not tied to a user:
+/// unknown addresses are counted too, so the answer never shows whether an account exists. Only a hash is stored.
+model LoginLockout {
+  emailHash   String    @id @map("email_hash")
+  failures    Int
+  windowEnds  DateTime  @map("window_ends")
+  lockedUntil DateTime? @map("locked_until")
+
+  @@map("login_lockouts")
+}
+
+/// DEMO = the invented household that is created by "Look around with demo data".
+enum UserRole {
+  USER
+  DEMO
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  token        String   @unique
+  expiresAt    DateTime @map("expires_at")
+  userAgent    String?  @map("user_agent")
+  ipAddress    String?  @map("ip_address")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("sessions")
+}
+
+model FinancialAccount {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+
+  // Account info
+  name        String
+  type        AccountType
+  provider    String?       // Trading212, Interactive Brokers, etc.
+  accountNumber String?     @map("account_number")
+
+  // Currency & Balance
+  currency    String        @default("EUR")
+  balance     Decimal       @default(0) @db.Decimal(18, 2)
+
+  // Status
+  isActive    Boolean       @default(true) @map("is_active")
+  lastSyncAt  DateTime?     @map("last_sync_at")
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  holdings    PortfolioHolding[]
+  transactions Transaction[]
+  goals       FinancialGoal[]
+
+  @@index([userId])
+  @@map("financial_accounts")
+}
+
+enum AccountType {
+  BROKERAGE
+  ISA           // UK tax-advantaged
+  PENSION
+  BANK
+  CRYPTO
+  OTHER
+}
+
+model PortfolioHolding {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+  accountId   String        @map("account_id")
+
+  // Security info
+  symbol      String
+  name        String
+  isin        String?
+  assetType   AssetType     @default(STOCK) @map("asset_type")
+
+  // Position
+  quantity    Decimal       @db.Decimal(18, 8)
+  avgCostBasis Decimal      @map("avg_cost_basis") @db.Decimal(18, 4)
+  currency    String        @default("EUR")
+
+  // Current value (updated by market data sync)
+  currentPrice Decimal?     @map("current_price") @db.Decimal(18, 4)
+  currentValue Decimal?     @map("current_value") @db.Decimal(18, 2)
+  unrealizedPnL Decimal?    @map("unrealized_pnl") @db.Decimal(18, 2)
+  unrealizedPnLPercent Decimal? @map("unrealized_pnl_percent") @db.Decimal(8, 4)
+
+  // Metadata
+  sector      String?
+  region      String?
+
+  // Timestamps
+  firstPurchaseDate DateTime? @map("first_purchase_date")
+  lastUpdated DateTime?     @map("last_updated")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     FinancialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  dividends   Dividend[]
+
+  @@unique([accountId, symbol])
+  @@index([userId])
+  @@index([symbol])
+  @@map("portfolio_holdings")
+}
+
+enum AssetType {
+  STOCK
+  ETF
+  BOND
+  MUTUAL_FUND
+  REIT
+  CRYPTO
+  COMMODITY
+  CASH
+  OTHER
+}
+
+model Transaction {
+  id          String          @id @default(uuid())
+  userId      String          @map("user_id")
+  accountId   String          @map("account_id")
+  holdingId   String?         @map("holding_id")
+
+  // Transaction details
+  type        TransactionType
+  symbol      String?
+  name        String?
+
+  // Amounts
+  quantity    Decimal?        @db.Decimal(18, 8)
+  price       Decimal?        @db.Decimal(18, 4)
+  amount      Decimal         @db.Decimal(18, 2)
+  currency    String          @default("EUR")
+
+  // Costs
+  fees        Decimal         @default(0) @db.Decimal(18, 2)
+  taxes       Decimal         @default(0) @db.Decimal(18, 2)
+
+  // Exchange rate (if foreign currency)
+  exchangeRate Decimal?       @map("exchange_rate") @db.Decimal(12, 6)
+
+  // Date & Reference
+  transactionDate DateTime    @map("transaction_date")
+  settledDate DateTime?       @map("settled_date")
+  reference   String?
+  notes       String?
+
+  // Import source
+  importSource String?        @map("import_source") // trading212, manual, etc.
+  externalId  String?         @map("external_id")
+
+  // Timestamps
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  // Relations
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     FinancialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  holding     PortfolioHolding? @relation(fields: [holdingId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([accountId])
+  @@index([symbol])
+  @@index([transactionDate])
+  @@index([type])
+  @@map("transactions")
+}
+
+enum TransactionType {
+  BUY
+  SELL
+  DIVIDEND
+  INTEREST
+  DEPOSIT
+  WITHDRAWAL
+  TRANSFER_IN
+  TRANSFER_OUT
+  FEE
+  TAX
+  SPLIT
+  MERGER
+  SPINOFF
+  OTHER
+}
+
+model Dividend {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+  holdingId   String        @map("holding_id")
+
+  // Dividend details
+  symbol      String
+  exDate      DateTime      @map("ex_date")
+  payDate     DateTime?     @map("pay_date")
+  recordDate  DateTime?     @map("record_date")
+
+  // Amounts
+  amountPerShare Decimal    @map("amount_per_share") @db.Decimal(18, 6)
+  totalAmount Decimal       @map("total_amount") @db.Decimal(18, 2)
+  shares      Decimal       @db.Decimal(18, 8)
+  currency    String        @default("EUR")
+
+  // Tax
+  withholdingTax Decimal    @default(0) @map("withholding_tax") @db.Decimal(18, 2)
+  withholdingTaxRate Decimal? @map("withholding_tax_rate") @db.Decimal(5, 4)
+  netAmount   Decimal       @map("net_amount") @db.Decimal(18, 2)
+
+  // Type
+  dividendType DividendType @default(REGULAR) @map("dividend_type")
+
+  // Status
+  status      DividendStatus @default(PENDING)
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  holding     PortfolioHolding @relation(fields: [holdingId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([holdingId])
+  @@index([exDate])
+  @@index([symbol])
+  @@map("dividends")
+}
+
+enum DividendType {
+  REGULAR
+  SPECIAL
+  QUALIFIED
+  RETURN_OF_CAPITAL
+  LIQUIDATING
+}
+
+enum DividendStatus {
+  PENDING
+  PAID
+  REINVESTED
+}
+
+model FinancialGoal {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+
+  // Goal details
+  name        String
+  description String?
+  type        GoalType
+  priority    GoalPriority  @default(MEDIUM)
+
+  // Target
+  targetAmount Decimal      @map("target_amount") @db.Decimal(18, 2)
+  currentAmount Decimal     @default(0) @map("current_amount") @db.Decimal(18, 2)
+  currency    String        @default("EUR")
+
+  // Timeline
+  startDate   DateTime      @map("start_date") @default(now())
+  targetDate  DateTime      @map("target_date")
+
+  // Progress tracking
+  progressPercent Decimal   @default(0) @map("progress_percent") @db.Decimal(5, 2)
+  monthlyContribution Decimal? @map("monthly_contribution") @db.Decimal(18, 2)
+  projectedCompletion DateTime? @map("projected_completion")
+
+  // Status
+  status      GoalStatus    @default(ACTIVE)
+  completedAt DateTime?     @map("completed_at")
+
+  // Linked account (optional)
+  linkedAccountId String?   @map("linked_account_id")
+
+  // Visual customization
+  color       String?
+  icon        String?
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  linkedAccount FinancialAccount? @relation(fields: [linkedAccountId], references: [id], onDelete: SetNull)
+  milestones  GoalMilestone[]
+
+  @@index([userId])
+  @@index([type])
+  @@index([status])
+  @@map("financial_goals")
+}
+
+enum GoalType {
+  RETIREMENT
+  EMERGENCY_FUND
+  HOME_PURCHASE
+  EDUCATION
+  VACATION
+  CAR
+  WEDDING
+  DEBT_PAYOFF
+  INVESTMENT
+  CUSTOM
+}
+
+enum GoalPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum GoalStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+model GoalMilestone {
+  id          String        @id @default(uuid())
+  goalId      String        @map("goal_id")
+
+  // Milestone details
+  name        String
+  targetAmount Decimal      @map("target_amount") @db.Decimal(18, 2)
+  targetDate  DateTime      @map("target_date")
+
+  // Status
+  isCompleted Boolean       @default(false) @map("is_completed")
+  completedAt DateTime?     @map("completed_at")
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  goal        FinancialGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId])
+  @@map("goal_milestones")
+}
+
+model BudgetCategory {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+
+  // Category details
+  name        String
+  type        BudgetCategoryType
+  color       String?
+  icon        String?
+
+  // Budget limits
+  monthlyLimit Decimal?     @map("monthly_limit") @db.Decimal(18, 2)
+  yearlyLimit Decimal?      @map("yearly_limit") @db.Decimal(18, 2)
+
+  // Tracking
+  isActive    Boolean       @default(true) @map("is_active")
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       BudgetItem[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("budget_categories")
+}
+
+enum BudgetCategoryType {
+  INCOME
+  EXPENSE
+  SAVINGS
+  INVESTMENT
+}
+
+model BudgetItem {
+  id          String          @id @default(uuid())
+  userId      String          @map("user_id")
+  categoryId  String          @map("category_id")
+
+  // Item details
+  name        String
+  description String?
+  amount      Decimal         @db.Decimal(18, 2)
+  currency    String          @default("EUR")
+
+  // Recurrence
+  isRecurring Boolean         @default(false) @map("is_recurring")
+  frequency   RecurrenceFrequency?
+  nextOccurrence DateTime?    @map("next_occurrence")
+
+  // Period
+  month       Int             // 1-12
+  year        Int
+
+  // Status
+  isActual    Boolean         @default(false) @map("is_actual") // true = actual, false = planned
+
+  // Timestamps
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  // Relations
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    BudgetCategory  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([categoryId])
+  @@index([month, year])
+  @@map("budget_items")
+}
+
+enum RecurrenceFrequency {
+  DAILY
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+model CashFlowItem {
+  id          String          @id @default(uuid())
+  userId      String          @map("user_id")
+
+  // Item details
+  name        String
+  description String?
+  type        CashFlowType
+  amount      Decimal         @db.Decimal(18, 2)
+  currency    String          @default("EUR")
+
+  // Date
+  date        DateTime
+  month       Int
+  year        Int
+
+  // Recurrence
+  isRecurring Boolean         @default(false) @map("is_recurring")
+  frequency   RecurrenceFrequency?
+
+  // Categorization
+  category    String?
+
+  // Source/Destination
+  source      String?         // e.g., "Salary", "Trading212 Dividends"
+  destination String?         // e.g., "Emergency Fund", "Vacation Savings"
+
+  // Certainty level for projections
+  certainty   CashFlowCertainty @default(CONFIRMED)
+
+  // Timestamps
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  // Relations
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([date])
+  @@index([month, year])
+  @@index([type])
+  @@map("cash_flow_items")
+}
+
+enum CashFlowType {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum CashFlowCertainty {
+  CONFIRMED   // Definite - e.g., salary, fixed bills
+  EXPECTED    // Highly likely - e.g., regular dividends
+  ESTIMATED   // Projected - e.g., variable expenses
+  POTENTIAL   // Possible - e.g., bonus, tax refund
+}
+
+model Scenario {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+
+  // Scenario details
+  name        String
+  description String?
+  isBaseline  Boolean       @default(false) @map("is_baseline")
+
+  // Retirement assumptions
+  retirementAge     Int     @map("retirement_age")
+  lifeExpectancy    Int     @default(90) @map("life_expectancy")
+  currentAge        Int     @map("current_age")
+
+  // Financial assumptions
+  annualExpenses    Decimal @map("annual_expenses") @db.Decimal(18, 2)
+  inflationRate     Decimal @default(2.5) @map("inflation_rate") @db.Decimal(5, 2)
+  expectedReturn    Decimal @default(7.0) @map("expected_return") @db.Decimal(5, 2)
+  returnVolatility  Decimal @default(15.0) @map("return_volatility") @db.Decimal(5, 2)
+
+  // Income sources (JSON for flexibility)
+  incomeSources     Json?   @map("income_sources")
+
+  // Assets snapshot
+  currentPortfolio  Decimal @default(0) @map("current_portfolio") @db.Decimal(18, 2)
+  monthlyContribution Decimal @default(0) @map("monthly_contribution") @db.Decimal(18, 2)
+
+  // Social Security / State Pension
+  statePensionAge   Int?    @map("state_pension_age")
+  statePensionAmount Decimal? @map("state_pension_amount") @db.Decimal(18, 2)
+
+  // Results (cached from last simulation)
+  successRate       Decimal? @map("success_rate") @db.Decimal(5, 2)
+  medianEndingValue Decimal? @map("median_ending_value") @db.Decimal(18, 2)
+  lastSimulatedAt   DateTime? @map("last_simulated_at")
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  simulations MonteCarloSimulation[]
+
+  @@index([userId])
+  @@map("scenarios")
+}
+
+model MonteCarloSimulation {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+  scenarioId  String        @map("scenario_id")
+
+  // Simulation parameters
+  numSimulations Int        @default(10000) @map("num_simulations")
+  seed           Int       @default(1)
+  yearsToProject Int        @map("years_to_project")
+
+  // Results
+  successRate     Decimal   @map("success_rate") @db.Decimal(5, 2)
+  failureRate     Decimal   @map("failure_rate") @db.Decimal(5, 2)
+
+  // Percentile outcomes (ending portfolio value)
+  percentile5     Decimal   @map("percentile_5") @db.Decimal(18, 2)
+  percentile10    Decimal   @map("percentile_10") @db.Decimal(18, 2)
+  percentile25    Decimal   @map("percentile_25") @db.Decimal(18, 2)
+  percentile50    Decimal   @map("percentile_50") @db.Decimal(18, 2)
+  percentile75    Decimal   @map("percentile_75") @db.Decimal(18, 2)
+  percentile90    Decimal   @map("percentile_90") @db.Decimal(18, 2)
+  percentile95    Decimal   @map("percentile_95") @db.Decimal(18, 2)
+
+  // Additional stats
+  meanEndingValue Decimal   @map("mean_ending_value") @db.Decimal(18, 2)
+  standardDeviation Decimal @map("standard_deviation") @db.Decimal(18, 2)
+
+  // Safe withdrawal rate analysis
+  safeWithdrawalRate Decimal? @map("safe_withdrawal_rate") @db.Decimal(5, 2)
+
+  // Year-by-year projections (stored as JSON for chart data)
+  yearlyProjections Json?   @map("yearly_projections")
+
+  // Execution time
+  executionTimeMs Int       @map("execution_time_ms")
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scenario    Scenario      @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([scenarioId])
+  @@index([createdAt])
+  @@map("monte_carlo_simulations")
+}
+
+model PensionTracking {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+
+  // Pension details
+  name        String
+  type        PensionType
+  provider    String?
+  policyNumber String?      @map("policy_number")
+
+  // Country-specific
+  country     String        @default("DE")
+  currency    String        @default("EUR")
+
+  // Contributions
+  currentValue Decimal      @map("current_value") @db.Decimal(18, 2)
+  totalContributions Decimal @default(0) @map("total_contributions") @db.Decimal(18, 2)
+  employerContributions Decimal @default(0) @map("employer_contributions") @db.Decimal(18, 2)
+  monthlyContribution Decimal? @map("monthly_contribution") @db.Decimal(18, 2)
+
+  // Projected values
+  projectedValue   Decimal? @map("projected_value") @db.Decimal(18, 2)
+  projectedMonthlyPayout Decimal? @map("projected_monthly_payout") @db.Decimal(18, 2)
+
+  // Dates
+  startDate   DateTime      @map("start_date")
+  vestingDate DateTime?     @map("vesting_date")
+  retirementAge Int?        @map("retirement_age")
+  payoutStartAge Int?       @map("payout_start_age")
+
+  // Status
+  status      PensionStatus @default(ACTIVE)
+  isVested    Boolean       @default(false) @map("is_vested")
+
+  // Investment allocation (for DC pensions)
+  allocation  Json?
+
+  // Last sync/update
+  lastSyncAt  DateTime?     @map("last_sync_at")
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+  @@map("pension_tracking")
+}
+
+enum PensionType {
+  STATE_PENSION       // Government pension (DE: Gesetzliche Rente, UK: State Pension)
+  OCCUPATIONAL        // Employer pension (DE: Betriebliche Altersvorsorge, UK: Workplace)
+  PRIVATE             // Private pension (DE: Private Rentenversicherung)
+  RIESTER             // German Riester-Rente
+  RUERUP              // German Rürup/Basisrente
+  SIPP                // UK Self-Invested Personal Pension
+  ISA_PENSION         // UK Pension via ISA
+  DEFINED_BENEFIT     // Final salary / DB pension
+  DEFINED_CONTRIBUTION // DC pension / 401k equivalent
+  ANNUITY             // Purchased annuity
+  OTHER
+}
+
+model GermanPension {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+
+  // Personal data
+  name            String        @default("DRV Pension")
+  birthDate       DateTime      @map("birth_date")
+  // Current status from DRV statement (Renteninformation)
+  currentEntgeltpunkte Decimal? @map("current_entgeltpunkte") @db.Decimal(10, 4)
+  statementDate   DateTime?     @map("statement_date")
+  statementMonthlyPension Decimal? @map("statement_monthly_pension") @db.Decimal(18, 2)
+
+  // Retirement planning
+  plannedRetirementAge Decimal? @map("planned_retirement_age") @db.Decimal(4, 1)
+  lifeExpectancy  Int           @default(85) @map("life_expectancy")
+  hasLongInsuredPeriod     Boolean @default(false) @map("has_long_insured_period")
+  hasVeryLongInsuredPeriod Boolean @default(false) @map("has_very_long_insured_period")
+  /// Expected yearly gross earnings until retirement, in today's money
+  futureAnnualIncome Decimal? @map("future_annual_income") @db.Decimal(18, 2)
+
+  // Calculated results (cached from last calculation)
+  calculatedEntgeltpunkte Decimal? @map("calculated_entgeltpunkte") @db.Decimal(10, 4)
+  calculatedMonthlyPension Decimal? @map("calculated_monthly_pension") @db.Decimal(18, 2)
+  calculatedAnnualPension Decimal? @map("calculated_annual_pension") @db.Decimal(18, 2)
+  calculatedLifetimePension Decimal? @map("calculated_lifetime_pension") @db.Decimal(18, 2)
+  zugangsfaktor   Decimal?      @db.Decimal(6, 4)
+  regelaltersgrenze Decimal?    @db.Decimal(4, 1)
+  estimatedNetMonthly Decimal?  @map("estimated_net_monthly") @db.Decimal(18, 2)
+  lastCalculatedAt DateTime?    @map("last_calculated_at")
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributions   GermanPensionContribution[]
+  gapAnalyses     PensionGapAnalysis[] @relation("GermanPensionGap")
+
+  @@index([userId])
+  @@map("german_pensions")
+}
+
+model GermanPensionContribution {
+  id              String        @id @default(uuid())
+  germanPensionId String        @map("german_pension_id")
+
+  // Year data
+  year            Int
+  grossIncome     Decimal       @map("gross_income") @db.Decimal(18, 2)
+
+  // Calculated values
+  durchschnittsentgelt Decimal  @map("durchschnittsentgelt") @db.Decimal(18, 2)
+  entgeltpunkte   Decimal       @db.Decimal(10, 4)
+  cappedAtCeiling Boolean       @default(false) @map("capped_at_ceiling")
+
+  // Source
+  source          ContributionSource @default(MANUAL)
+  importedAt      DateTime?     @map("imported_at")
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  germanPension   GermanPension @relation(fields: [germanPensionId], references: [id], onDelete: Cascade)
+
+  @@unique([germanPensionId, year])
+  @@index([germanPensionId])
+  @@index([year])
+  @@map("german_pension_contributions")
+}
+
+enum ContributionSource {
+  MANUAL          // User entered
+  DRV_STATEMENT   // Imported from DRV Renteninformation
+  PAYSLIP         // Imported from payslip
+  TAX_RETURN      // Imported from tax return
+  ESTIMATE        // Projected/estimated
+}
+
+model PensionGapAnalysis {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+
+  // Analysis name
+  name            String        @default("Gap Analysis")
+
+  // Linked pensions (optional - can analyze without specific pension records)
+  germanPensionId String?       @map("german_pension_id")
+
+  // Target parameters
+  currentAge      Int           @map("current_age")
+  retirementAge   Int           @map("retirement_age")
+  lifeExpectancy  Int           @default(85) @map("life_expectancy")
+
+  // Income requirements
+  desiredMonthlyIncome Decimal  @map("desired_monthly_income") @db.Decimal(18, 2)
+  currency        String        @default("EUR")
+
+  // Expected pension income (total from all sources)
+  expectedMonthlyPension Decimal @map("expected_monthly_pension") @db.Decimal(18, 2)
+
+  // Breakdown of pension sources
+  germanPensionAmount Decimal?  @map("german_pension_amount") @db.Decimal(18, 2)
+  privatePensionAmount Decimal? @map("private_pension_amount") @db.Decimal(18, 2)
+  otherIncomeAmount Decimal?    @map("other_income_amount") @db.Decimal(18, 2)
+
+  // Assumptions
+  inflationRate   Decimal       @default(2.0) @map("inflation_rate") @db.Decimal(5, 2)
+  expectedReturnRate Decimal    @default(5.0) @map("expected_return_rate") @db.Decimal(5, 2)
+
+  // Existing assets that can be used
+  existingAssets  Decimal       @default(0) @map("existing_assets") @db.Decimal(18, 2)
+  monthlyContribution Decimal   @default(0) @map("monthly_contribution") @db.Decimal(18, 2)
+
+  // Calculated results
+  monthlyGap      Decimal?      @map("monthly_gap") @db.Decimal(18, 2)
+  annualGap       Decimal?      @map("annual_gap") @db.Decimal(18, 2)
+  totalLifetimeGap Decimal?     @map("total_lifetime_gap") @db.Decimal(18, 2)
+  inflationAdjustedGap Decimal? @map("inflation_adjusted_gap") @db.Decimal(18, 2)
+  requiredSavings Decimal?      @map("required_savings") @db.Decimal(18, 2)
+  requiredMonthlyContribution Decimal? @map("required_monthly_contribution") @db.Decimal(18, 2)
+
+  // Year-by-year projection (JSON for flexibility)
+  yearByYearProjection Json?    @map("year_by_year_projection")
+
+  // Status
+  gapStatus       GapStatus     @default(NOT_CALCULATED) @map("gap_status")
+  lastCalculatedAt DateTime?    @map("last_calculated_at")
+
+  // Notes
+  notes           String?
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  germanPension   GermanPension? @relation("GermanPensionGap", fields: [germanPensionId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([germanPensionId])
+  @@map("pension_gap_analyses")
+}
+
+enum GapStatus {
+  NOT_CALCULATED  // No calculation run yet
+  ON_TRACK        // Gap is covered by savings plan
+  AT_RISK         // Gap exists but manageable
+  CRITICAL        // Significant shortfall
+}
+
+enum PensionStatus {
+  ACTIVE              // Currently contributing
+  PAID_UP             // No longer contributing but preserved
+  IN_PAYMENT          // Receiving payments
+  TRANSFERRED         // Transferred to another provider
+  CLOSED
+}
+
+model RetirementDestination {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+
+  // Location details
+  country     String
+  city        String?
+  region      String?
+
+  // Cost of living index (100 = baseline)
+  costOfLivingIndex Int     @default(100) @map("cost_of_living_index")
+
+  // Monthly costs breakdown
+  housingCost Decimal       @map("housing_cost") @db.Decimal(18, 2)
+  healthcareCost Decimal    @map("healthcare_cost") @db.Decimal(18, 2)
+  foodCost    Decimal       @map("food_cost") @db.Decimal(18, 2)
+  transportCost Decimal     @map("transport_cost") @db.Decimal(18, 2)
+  utilitiesCost Decimal     @map("utilities_cost") @db.Decimal(18, 2)
+  otherCosts  Decimal       @default(0) @map("other_costs") @db.Decimal(18, 2)
+  totalMonthlyCost Decimal  @map("total_monthly_cost") @db.Decimal(18, 2)
+
+  // Quality of life factors
+  climateScore Int?         @map("climate_score") // 1-10
+  healthcareScore Int?      @map("healthcare_score") // 1-10
+  safetyScore Int?          @map("safety_score") // 1-10
+  infrastructureScore Int?  @map("infrastructure_score") // 1-10
+
+  // Tax considerations
+  taxRate     Decimal?      @map("tax_rate") @db.Decimal(5, 2)
+  taxNotes    String?       @map("tax_notes")
+
+  // Visa/Residency
+  visaRequired Boolean      @default(false) @map("visa_required")
+  visaNotes   String?       @map("visa_notes")
+
+  // Currency
+  localCurrency String      @map("local_currency")
+  exchangeRate Decimal?     @map("exchange_rate") @db.Decimal(12, 6)
+
+  // User preferences
+  isShortlisted Boolean     @default(false) @map("is_shortlisted")
+  notes       String?
+  ranking     Int?
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([country])
+  @@map("retirement_destinations")
+}
+
+model AIConversation {
+  id          String        @id @default(uuid())
+  userId      String        @map("user_id")
+
+  // Conversation details
+  title       String?
+  summary     String?
+
+  // Context (what the AI knows about this conversation)
+  context     Json?         // Snapshot of user's financial data at conversation start
+
+  // Provider tracking
+  primaryProvider String    @default("ollama") @map("primary_provider")
+
+  // Status
+  isArchived  Boolean       @default(false) @map("is_archived")
+  isPinned    Boolean       @default(false) @map("is_pinned")
+
+  // Timestamps
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  lastMessageAt DateTime?   @map("last_message_at")
+
+  // Relations
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages    AIMessage[]
+  insights    AIInsight[]
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([lastMessageAt])
+  @@map("ai_conversations")
+}
+
+model AIMessage {
+  id              String        @id @default(uuid())
+  conversationId  String        @map("conversation_id")
+
+  // Message content
+  role            AIMessageRole
+  content         String
+
+  // Provider info
+  provider        String?       // ollama, claude, openai
+  model           String?       // llama3.2, claude-3-sonnet, gpt-4
+
+  // Token usage
+  promptTokens    Int?          @map("prompt_tokens")
+  completionTokens Int?         @map("completion_tokens")
+  totalTokens     Int?          @map("total_tokens")
+
+  // Metadata
+  metadata        Json?         // Additional context, tool calls, etc.
+
+  // Error tracking
+  errorMessage    String?       @map("error_message")
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  conversation    AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([createdAt])
+  @@map("ai_messages")
+}
+
+enum AIMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+model AIInsight {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+  conversationId  String?       @map("conversation_id")
+
+  // Insight details
+  type            AIInsightType
+  title           String
+  summary         String
+  details         String?
+
+  // Importance
+  priority        AIInsightPriority @default(MEDIUM)
+
+  // Context
+  relatedData     Json?         @map("related_data") // Links to goals, holdings, etc.
+
+  // Actions
+  suggestedAction String?       @map("suggested_action")
+  actionTaken     Boolean       @default(false) @map("action_taken")
+  actionTakenAt   DateTime?     @map("action_taken_at")
+
+  // Status
+  isDismissed     Boolean       @default(false) @map("is_dismissed")
+  dismissedAt     DateTime?     @map("dismissed_at")
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  expiresAt       DateTime?     @map("expires_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation    AIConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("ai_insights")
+}
+
+enum AIInsightType {
+  PORTFOLIO_OPTIMIZATION
+  RISK_ALERT
+  GOAL_PROGRESS
+  TAX_OPPORTUNITY
+  REBALANCING
+  DIVIDEND_FORECAST
+  RETIREMENT_ADJUSTMENT
+  MARKET_UPDATE
+  EXPENSE_ANOMALY
+  SAVINGS_OPPORTUNITY
+  GENERAL
+}
+
+enum AIInsightPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model CurrencyPreference {
+  id              String        @id @default(uuid())
+  userId          String        @unique @map("user_id")
+
+  // Base currency for display
+  baseCurrency    String        @default("EUR") @map("base_currency")
+
+  // Additional currencies to track
+  trackedCurrencies String[]    @default(["EUR", "USD", "GBP"]) @map("tracked_currencies")
+
+  // Display settings
+  showConversions Boolean       @default(true) @map("show_conversions")
+  decimalPlaces   Int           @default(2) @map("decimal_places")
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("currency_preferences")
+}
+
+model ExchangeRateCache {
+  id              String        @id @default(uuid())
+
+  // Currency pair
+  baseCurrency    String        @map("base_currency")
+  targetCurrency  String        @map("target_currency")
+
+  // Rate
+  rate            Decimal       @db.Decimal(18, 8)
+  inverseRate     Decimal       @map("inverse_rate") @db.Decimal(18, 8)
+
+  // Source
+  source          String        @default("ecb") // ecb, openexchangerates, etc.
+
+  // Cache control
+  fetchedAt       DateTime      @map("fetched_at") @default(now())
+  expiresAt       DateTime      @map("expires_at")
+
+  @@unique([baseCurrency, targetCurrency])
+  @@index([baseCurrency])
+  @@index([expiresAt])
+  @@map("exchange_rate_cache")
+}
+
+model HistoricalExchangeRate {
+  id              String        @id @default(uuid())
+
+  // Currency pair
+  baseCurrency    String        @map("base_currency")
+  targetCurrency  String        @map("target_currency")
+
+  // Rate
+  rate            Decimal       @db.Decimal(18, 8)
+
+  // Date
+  date            DateTime      @db.Date
+
+  @@unique([baseCurrency, targetCurrency, date])
+  @@index([baseCurrency, targetCurrency])
+  @@index([date])
+  @@map("historical_exchange_rates")
+}
+
+model HealthcareExpense {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+
+  // Expense details
+  name            String
+  description     String?
+  category        HealthcareCategory
+  provider        String?
+
+  // Amount
+  amount          Decimal       @db.Decimal(18, 2)
+  currency        String        @default("EUR")
+
+  // Coverage
+  insuranceCovered Decimal      @default(0) @map("insurance_covered") @db.Decimal(18, 2)
+  outOfPocket     Decimal       @map("out_of_pocket") @db.Decimal(18, 2)
+
+  // Date
+  date            DateTime
+  month           Int
+  year            Int
+
+  // Recurrence (for projections)
+  isRecurring     Boolean       @default(false) @map("is_recurring")
+  frequency       RecurrenceFrequency?
+
+  // Tax deductible
+  isTaxDeductible Boolean       @default(false) @map("is_tax_deductible")
+
+  // Documentation
+  receiptUrl      String?       @map("receipt_url")
+  notes           String?
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([date])
+  @@index([category])
+  @@map("healthcare_expenses")
+}
+
+enum HealthcareCategory {
+  INSURANCE_PREMIUM
+  DOCTOR_VISIT
+  SPECIALIST
+  HOSPITAL
+  SURGERY
+  DENTAL
+  VISION
+  MENTAL_HEALTH
+  PRESCRIPTION
+  MEDICAL_EQUIPMENT
+  THERAPY
+  PREVENTIVE
+  EMERGENCY
+  LONG_TERM_CARE
+  OTHER
+}
+
+model EstatePlan {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+
+  // Document details
+  documentType    EstateDocumentType @map("document_type")
+  title           String
+  description     String?
+
+  // Status
+  status          EstateDocumentStatus @default(DRAFT)
+  isActive        Boolean       @default(true) @map("is_active")
+
+  // Dates
+  createdDate     DateTime      @map("created_date")
+  lastReviewDate  DateTime?     @map("last_review_date")
+  nextReviewDate  DateTime?     @map("next_review_date")
+  expiryDate      DateTime?     @map("expiry_date")
+
+  // Legal
+  attorney        String?
+  attorneyContact String?       @map("attorney_contact")
+  notarized       Boolean       @default(false)
+  notarizedDate   DateTime?     @map("notarized_date")
+  witnesses       String[]
+
+  // Storage
+  documentUrl     String?       @map("document_url")
+  storageLocation String?       @map("storage_location")
+
+  // Notes
+  notes           String?
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  beneficiaries   EstateBeneficiary[]
+
+  @@index([userId])
+  @@index([documentType])
+  @@map("estate_plans")
+}
+
+enum EstateDocumentType {
+  WILL
+  LIVING_WILL
+  POWER_OF_ATTORNEY
+  HEALTHCARE_PROXY
+  TRUST
+  BENEFICIARY_DESIGNATION
+  LETTER_OF_INSTRUCTION
+  GUARDIAN_DESIGNATION
+  OTHER
+}
+
+enum EstateDocumentStatus {
+  DRAFT
+  REVIEW
+  ACTIVE
+  SUPERSEDED
+  REVOKED
+}
+
+model EstateBeneficiary {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+  estatePlanId    String?       @map("estate_plan_id")
+
+  // Beneficiary details
+  name            String
+  relationship    String        // Spouse, Child, Sibling, Friend, Charity, etc.
+  contactInfo     String?       @map("contact_info")
+
+  // Allocation
+  percentage      Decimal?      @db.Decimal(5, 2) // 0-100
+  specificAssets  String?       @map("specific_assets")
+
+  // Type
+  isPrimary       Boolean       @default(true) @map("is_primary")
+  isContingent    Boolean       @default(false) @map("is_contingent")
+
+  // For minors
+  isMinor         Boolean       @default(false) @map("is_minor")
+  trustee         String?
+  ageOfInheritance Int?         @map("age_of_inheritance")
+
+  // Notes
+  notes           String?
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  estatePlan      EstatePlan?   @relation(fields: [estatePlanId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([estatePlanId])
+  @@map("estate_beneficiaries")
+}
+
+model Property {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+
+  // Property details
+  name            String
+  propertyType    PropertyType  @map("property_type")
+  address         String?
+  city            String?
+  state           String?
+  country         String        @default("DE")
+  postalCode      String?       @map("postal_code")
+
+  // Value
+  purchasePrice   Decimal       @map("purchase_price") @db.Decimal(18, 2)
+  purchaseDate    DateTime      @map("purchase_date")
+  currentValue    Decimal       @map("current_value") @db.Decimal(18, 2)
+  lastValuationDate DateTime?   @map("last_valuation_date")
+  currency        String        @default("EUR")
+
+  // Ownership
+  ownershipPercent Decimal      @default(100) @map("ownership_percent") @db.Decimal(5, 2)
+  coOwners        String[]      @map("co_owners")
+
+  // Property details
+  squareMeters    Decimal?      @map("square_meters") @db.Decimal(10, 2)
+  bedrooms        Int?
+  bathrooms       Int?
+  yearBuilt       Int?          @map("year_built")
+  lotSize         Decimal?      @map("lot_size") @db.Decimal(10, 2)
+
+  // Financial
+  rentalIncome    Decimal?      @map("rental_income") @db.Decimal(18, 2) // Monthly
+  monthlyExpenses Decimal?      @map("monthly_expenses") @db.Decimal(18, 2)
+  annualTaxes     Decimal?      @map("annual_taxes") @db.Decimal(18, 2)
+  annualInsurance Decimal?      @map("annual_insurance") @db.Decimal(18, 2)
+  hoaFees         Decimal?      @map("hoa_fees") @db.Decimal(18, 2) // Monthly
+
+  // Use
+  isRental        Boolean       @default(false) @map("is_rental")
+  isPrimaryResidence Boolean    @default(false) @map("is_primary_residence")
+  isVacationHome  Boolean       @default(false) @map("is_vacation_home")
+
+  // Status
+  status          PropertyStatus @default(OWNED)
+  soldDate        DateTime?     @map("sold_date")
+  salePrice       Decimal?      @map("sale_price") @db.Decimal(18, 2)
+
+  // Notes
+  notes           String?
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mortgages       Mortgage[]
+
+  @@index([userId])
+  @@index([propertyType])
+  @@map("properties")
+}
+
+enum PropertyType {
+  HOUSE
+  APARTMENT
+  CONDO
+  TOWNHOUSE
+  DUPLEX
+  MULTI_FAMILY
+  COMMERCIAL
+  LAND
+  OTHER
+}
+
+enum PropertyStatus {
+  OWNED
+  SOLD
+  IN_ESCROW
+  LISTED
+}
+
+model Mortgage {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+  propertyId      String        @map("property_id")
+
+  // Loan details
+  lender          String
+  loanNumber      String?       @map("loan_number")
+  loanType        MortgageType  @map("loan_type")
+
+  // Amounts
+  originalAmount  Decimal       @map("original_amount") @db.Decimal(18, 2)
+  currentBalance  Decimal       @map("current_balance") @db.Decimal(18, 2)
+  monthlyPayment  Decimal       @map("monthly_payment") @db.Decimal(18, 2)
+  currency        String        @default("EUR")
+
+  // Interest
+  interestRate    Decimal       @map("interest_rate") @db.Decimal(6, 4)
+  isFixedRate     Boolean       @default(true) @map("is_fixed_rate")
+  rateExpiryDate  DateTime?     @map("rate_expiry_date") // For fixed periods
+
+  // Term
+  termMonths      Int           @map("term_months")
+  startDate       DateTime      @map("start_date")
+  endDate         DateTime      @map("end_date")
+  remainingMonths Int           @map("remaining_months")
+
+  // Escrow
+  includesEscrow  Boolean       @default(false) @map("includes_escrow")
+  escrowAmount    Decimal?      @map("escrow_amount") @db.Decimal(18, 2)
+
+  // Extra payments
+  extraPrincipal  Decimal       @default(0) @map("extra_principal") @db.Decimal(18, 2)
+
+  // Status
+  status          MortgageStatus @default(ACTIVE)
+  paidOffDate     DateTime?     @map("paid_off_date")
+
+  // Refinance tracking
+  previousMortgageId String?    @map("previous_mortgage_id")
+
+  // Notes
+  notes           String?
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property        Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([propertyId])
+  @@map("mortgages")
+}
+
+enum MortgageType {
+  FIXED           // Fixed rate
+  VARIABLE        // Variable/ARM
+  INTEREST_ONLY   // Interest only
+  BALLOON         // Balloon mortgage
+  FHA             // FHA loan (US)
+  VA              // VA loan (US)
+  JUMBO           // Jumbo loan
+  OTHER
+}
+
+enum MortgageStatus {
+  ACTIVE
+  PAID_OFF
+  REFINANCED
+  FORECLOSED
+  SOLD
+}
+
+model AdvisorSettings {
+  id              String        @id @default(uuid())
+  userId          String        @unique @map("user_id")
+
+  // Provider preference
+  preferredProvider String      @default("ollama") @map("preferred_provider") // ollama, claude, openai
+  preferredModel  String        @default("llama3.2") @map("preferred_model")
+
+  // Response style
+  responseStyle   AdvisorStyle  @default(BALANCED) @map("response_style")
+  detailLevel     DetailLevel   @default(MEDIUM) @map("detail_level")
+  language        String        @default("en")
+
+  // Risk profile (for advice)
+  riskTolerance   RiskTolerance @default(MODERATE) @map("risk_tolerance")
+  investmentHorizon Int         @default(20) @map("investment_horizon") // years
+
+  // Focus areas
+  focusAreas      String[]      @default(["retirement", "portfolio", "tax"]) @map("focus_areas")
+
+  // Automation
+  autoInsights    Boolean       @default(true) @map("auto_insights")
+  insightFrequency String       @default("weekly") @map("insight_frequency") // daily, weekly, monthly
+
+  // Privacy
+  shareDataForImprovement Boolean @default(false) @map("share_data_for_improvement")
+
+  // Timestamps
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("advisor_settings")
+}
+
+enum AdvisorStyle {
+  CONSERVATIVE    // Cautious, risk-averse advice
+  BALANCED        // Balanced approach
+  AGGRESSIVE      // Growth-focused advice
+  EDUCATIONAL     // Explains concepts thoroughly
+}
+
+enum DetailLevel {
+  BRIEF           // Short, to-the-point
+  MEDIUM          // Standard detail
+  COMPREHENSIVE   // Full explanations
+}
+
+enum RiskTolerance {
+  VERY_LOW
+  LOW
+  MODERATE
+  HIGH
+  VERY_HIGH
+}
+
+model IBKRConnection {
+  id          String   @id @default(uuid())
+  userId      String   @unique @map("user_id")
+  accountId   String   @map("account_id")
+  status      String   @default("disconnected") // connected, disconnected, error
+  lastSync    DateTime? @map("last_sync")
+  syncErrors  Int      @default(0) @map("sync_errors")
+  autoSync    Boolean  @default(true) @map("auto_sync")
+  syncInterval Int     @default(600) @map("sync_interval") // seconds (default 10 min)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  syncLogs    IBKRSyncLog[]
+
+  @@map("ibkr_connections")
+}
+
+model IBKRSyncLog {
+  id              String   @id @default(uuid())
+  connectionId    String   @map("connection_id")
+  syncType        String   @map("sync_type") // positions, transactions, dividends, full
+  status          String   // success, partial, failed
+  positionsUpdated Int     @default(0) @map("positions_updated")
+  transactionsAdded Int    @default(0) @map("transactions_added")
+  dividendsAdded  Int      @default(0) @map("dividends_added")
+  errors          String?
+  duration        Int      // ms
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  connection      IBKRConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([connectionId])
+  @@index([createdAt])
+  @@map("ibkr_sync_logs")
+}
+
+model UKPension {
+  id                  String    @id @default(uuid())
+  userId              String    @unique @map("user_id")
+  birthDate       DateTime  @map("birth_date")
+  statePensionAgeMonths Int @default(0) @map("state_pension_age_months")
+  qualifyingYears     Int       @map("qualifying_years")
+  yearsToSPA          Int?      @map("years_to_spa")
+  statePensionAge     Int       @default(67) @map("state_pension_age")
+  voluntaryNIPlanned  Int       @default(0) @map("voluntary_ni_planned")
+  weeklyEstimate      Float?    @map("weekly_estimate")
+  annualEstimate      Float?    @map("annual_estimate")
+  forecastDate        DateTime? @map("forecast_date")
+  notes               String?
+  currency            String    @default("GBP")
+  lastCalculatedAt    DateTime? @map("last_calculated_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("uk_pensions")
+}
+
+model Trading212Config {
+  id              String    @id @default(uuid())
+  userId          String    @unique @map("user_id")
+  apiKeyEncrypted String    @map("api_key_encrypted") // AES-256-GCM encrypted
+  accountId       String?   @map("account_id")
+  syncInterval    Int       @default(3600) @map("sync_interval") // seconds, default 1h
+  autoSync        Boolean   @default(false) @map("auto_sync")
+  lastSyncAt      DateTime? @map("last_sync_at")
+  lastSyncStatus  String?   @map("last_sync_status") // success, partial, failed
+  lastSyncError   String?   @map("last_sync_error")
+  positionsSynced Int       @default(0) @map("positions_synced")
+  dividendsSynced Int       @default(0) @map("dividends_synced")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("trading212_configs")
+}

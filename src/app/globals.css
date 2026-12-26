@@ -1,0 +1,185 @@
+/* Styles read their values from the CSS variables written from src/theme/tokens.ts. No colours here. */
+
+@import "@fontsource-variable/outfit";
+@import "tailwindcss";
+@config "../../tailwind.config.ts";
+
+@layer components {
+  .form-section,
+  .result-card,
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-l);
+    padding: var(--space-md);
+  }
+  .form-section,
+  .result-card,
+  .card {
+    border-top: 3px solid var(--primary);
+  }
+  .result-card-hero {
+    background: var(--primary-soft);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-l);
+    padding: var(--space-lg);
+  }
+  .form-label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-soft);
+    margin-bottom: var(--space-xs);
+  }
+  .form-input {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-s);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9375rem;
+  }
+  .form-input:focus {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+  .form-input::placeholder {
+    color: var(--text-muted);
+  }
+  .form-hint {
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+    margin-top: var(--space-xs);
+  }
+  .btn-primary {
+    padding: 0.7rem 1.5rem;
+    background: var(--primary);
+    color: var(--primary-on);
+    font-weight: 600;
+    border-radius: var(--radius-s);
+    border: 1px solid var(--primary);
+    cursor: pointer;
+  }
+  .btn-primary:hover {
+    background: var(--primary-hover);
+  }
+  .btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .btn-ghost {
+    padding: 0.5rem 1rem;
+    background: transparent;
+    color: var(--primary-hover);
+    font-weight: 500;
+    border-radius: var(--radius-s);
+    border: 1px solid var(--primary);
+    cursor: pointer;
+  }
+  .btn-ghost:hover {
+    background: var(--primary-soft);
+  }
+  .note {
+    border: 1px solid var(--line-strong);
+    background: var(--surface-raised);
+    border-radius: var(--radius-m);
+    padding: var(--space-sm) var(--space-md);
+    font-size: 0.875rem;
+    color: var(--text-soft);
+  }
+  .note-warning {
+    background: var(--warning-soft);
+    border-color: var(--warning);
+    color: var(--text);
+  }
+  .note-error {
+    background: var(--negative-soft);
+    border-color: var(--negative);
+    color: var(--text);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  max-width: 100vw;
+  overflow-x: hidden;
+  margin: 0;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  min-height: 100vh;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--primary-hover);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+.btn-primary,
+.btn-ghost {
+  transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
+}
+.btn-primary:active,
+.btn-ghost:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Tables and wide content never push the page wider than the screen. */
+.scroll-x {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+code, pre, kbd, samp {
+  font-family: var(--font);
+}
+
+/* Small MUI controls keep a 40 px touch target on touch screens. */
+@media (pointer: coarse) {
+  .MuiInputBase-sizeSmall,
+  .MuiButton-sizeSmall,
+  .MuiChip-sizeSmall {
+    min-height: 40px;
+  }
+  .MuiIconButton-sizeSmall {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
