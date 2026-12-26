@@ -324,5 +324,12 @@ export function getBeitragsbemessungsgrenze(year: number): Figure<number> & { ex
   return { ...last, extrapolated: true };
 }
 
-/** Value for the calendar year of `date`, used for "today's money" results. */
-export const LATEST_FIGURE_YEAR = 2026;
+/**
+ * The year whose figures count as "today's money": the calendar year of `today` when the average earnings and the
+ * contribution ceiling of that year are both in the tables above, otherwise the latest year for which they are.
+ * A fixed year went stale every 1 January: future points were then divided by last year's average.
+ */
+export function latestFigureYear(today: Date = new Date()): number {
+  const years = Object.keys(DURCHSCHNITTSENTGELT).map(Number).filter((y) => BEITRAGSBEMESSUNGSGRENZE[y] !== undefined);
+  return Math.min(Math.max(today.getUTCFullYear(), Math.min(...years)), Math.max(...years));
+}

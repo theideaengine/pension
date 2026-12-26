@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  annualEntgeltpunkteToday,
   calculateBreakEven,
   calculateEntgeltpunkte,
   calculateGermanPension,
@@ -10,6 +11,7 @@ import {
   RetirementAgeNotAllowedError,
 } from "@/lib/calculators/german-pension";
 import {
+  latestFigureYear,
   AKTUELLER_RENTENWERT,
   BEITRAGSBEMESSUNGSGRENZE,
   DURCHSCHNITTSENTGELT,
@@ -126,6 +128,17 @@ describe("full calculation", () => {
     const r = calculateGermanPension({ birthDate, currentEntgeltpunkte: 24.3, futureAnnualIncome: 51944, plannedRetirementAge: 67, asOf: AS_OF });
     // 1978-06-01: age 48y6m at 2026-12-19, so 18y6m left = 18.5 years at 1.0 point
     expect(r.entgeltpunkteFromFuture).toBeCloseTo(18.5, 1);
+  });
+
+  it("uses the figures of the calendar year it is asked for, and the latest ones after that", () => {
+    expect(latestFigureYear(new Date("2026-12-31T12:00:00Z"))).toBe(2026);
+    expect(latestFigureYear(new Date("2027-01-01T12:00:00Z"))).toBe(2027);
+    expect(latestFigureYear(new Date("2040-06-01T12:00:00Z"))).toBe(2027); // no later figures in the table yet
+    const in2026 = annualEntgeltpunkteToday(60000, new Date("2026-06-01T12:00:00Z"));
+    const in2027 = annualEntgeltpunkteToday(60000, new Date("2027-06-01T12:00:00Z"));
+    expect(in2026).toBeCloseTo(60000 / getDurchschnittsentgelt(2026).value, 6);
+    expect(in2027).toBeCloseTo(60000 / getDurchschnittsentgelt(2027).value, 6);
+    expect(in2027).toBeLessThan(in2026);
   });
 
   it("income above the ceiling adds no more than the ceiling", () => {

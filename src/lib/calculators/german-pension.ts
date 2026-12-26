@@ -24,7 +24,7 @@ import type {
 import {
   EARLIEST_AGE_LONG_INSURED,
   KRANKENVERSICHERUNG_RENTNER,
-  LATEST_FIGURE_YEAR,
+  latestFigureYear,
   PFLEGEVERSICHERUNG_RENTNER,
   RENTENARTFAKTOR_ALTERSRENTE,
   ZUGANGSFAKTOR,
@@ -142,9 +142,10 @@ export function monthlyPensionFromFactors(
 }
 
 /** Entgeltpunkte a year of contributions adds when earnings stay at `annualIncome` (today's money). */
-export function annualEntgeltpunkteToday(annualIncome: number): number {
-  const avg = getDurchschnittsentgelt(LATEST_FIGURE_YEAR).value;
-  const ceiling = getBeitragsbemessungsgrenze(LATEST_FIGURE_YEAR).value;
+export function annualEntgeltpunkteToday(annualIncome: number, today: Date = new Date()): number {
+  const year = latestFigureYear(today);
+  const avg = getDurchschnittsentgelt(year).value;
+  const ceiling = getBeitragsbemessungsgrenze(year).value;
   return Math.min(Math.max(0, annualIncome), ceiling) / avg;
 }
 
@@ -184,7 +185,7 @@ export function calculateGermanPension(inputs: GermanPensionInputs): PensionCalc
   const ageMonthsNow = wholeMonthsBetween(inputs.birthDate, asOf);
   const monthsOfFutureContributions = Math.max(0, retirementMonths - ageMonthsNow);
   const futureEP = inputs.futureAnnualIncome
-    ? (annualEntgeltpunkteToday(inputs.futureAnnualIncome) * monthsOfFutureContributions) / 12
+    ? (annualEntgeltpunkteToday(inputs.futureAnnualIncome, asOf) * monthsOfFutureContributions) / 12
     : 0;
 
   const totalEP = roundTo(pastEP + futureEP, 4);
