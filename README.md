@@ -2,6 +2,8 @@
 
 by The Idea Engine. A retirement planner that runs on your own computer, for one household.
 
+![The overview page with demo data: German and UK pension estimates, the gap to the income you want, savings, goals and budget](docs/screenshot.webp)
+
 It estimates your German statutory pension and your UK State Pension from the official rules, shows the gap between the pension income you can expect and the income you want, and runs a Monte Carlo projection of your savings. It also keeps simple lists of your other pensions, investments, goals and budget.
 
 **Estimates, not financial advice.** The calculators use the official figures of the day they were checked (shown on screen as "figures as of"). Your own situation has details that no calculator knows.
