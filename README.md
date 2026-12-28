@@ -1,6 +1,8 @@
 # Pension planner
 
-by The Idea Engine. A retirement planner that runs on your own computer, for one household.
+[![Tests](https://github.com/theideaengine/pension/actions/workflows/ci.yml/badge.svg)](https://github.com/theideaengine/pension/actions/workflows/ci.yml)
+
+by The Idea Engine. A pension planner that runs on your own computer, for one household.
 
 ![The overview page with demo data: German and UK pension estimates, the gap to the income you want, savings, goals and budget](docs/screenshot.webp)
 
@@ -17,11 +19,15 @@ Your data stays in a database on your computer. Nothing is sent anywhere unless 
 
 ## Start
 
-In this folder:
+Docker has to be running. Open a terminal and run:
 
 ```bash
+git clone https://github.com/theideaengine/pension.git
+cd pension
 docker compose up -d
 ```
+
+No git? On the GitHub page choose **Code**, then **Download ZIP**, unpack it, open a terminal in that folder and run only the last line.
 
 Open <http://localhost:3174>. The first start builds the app and takes a few minutes; later starts take seconds. There is nothing to fill in: passwords and keys are made for you and stay on your computer.
 
@@ -62,7 +68,7 @@ Every page is in the menu on the left. On a phone one Menu button opens it. List
 |---|---|
 | Stop | `docker compose down` (your data stays) |
 | Start again | `docker compose up -d` |
-| Update | get the new files, then `docker compose up -d --build` (the database is updated by itself) |
+| Update | `git pull` (or download the ZIP again), then `docker compose up -d --build` (the database is updated by itself) |
 | Back up, restore | See "Back up and restore" below |
 | Secure cookie | behind your own https proxy set `COOKIE_SECURE=1` (and `TRUST_PROXY=1` if the proxy sets X-Forwarded-For) in `.env` |
 | Another port | put `PORT=8080` into a file named `.env` next to `docker-compose.yml`, then `docker compose up -d`. In Git Bash, macOS and Linux `PORT=8080 docker compose up -d` works too |
@@ -183,3 +189,15 @@ node scripts/check-isolation.mjs  # one user cannot read another's records
 ## Licence
 
 MIT, copyright 2026 The Idea Engine. Fonts and libraries keep their own licences: see `THIRD_PARTY_LICENSES.md`.
+
+## Help and more apps
+
+Faults, questions and ideas: [open an issue](https://github.com/theideaengine/theideaengine/issues/new/choose). Issues are public, so leave out private data. Security problems: see [`SECURITY.md`](SECURITY.md).
+
+More from The Idea Engine, all free and running on your own PC:
+
+- [Spending tracker](https://github.com/theideaengine/spendtrack): bank statements in, a clear month out
+- [Trading desk](https://github.com/theideaengine/trading): stock research, a portfolio and a trade journal
+- [Picture Studio](https://github.com/theideaengine/picture-studio): pictures and video on your own graphics card, on top of ComfyUI
+
+How the apps were built: [theideaengine.net/blog](https://theideaengine.net/blog/)
