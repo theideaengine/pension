@@ -25,8 +25,10 @@ const MAX_MONEY = 1e13; // below Decimal(18,2)
 const INT_MAX = 2147483647;
 
 /** [min, max] by field name for numbers whose meaning is known. */
-function limitsFor(name: string, type: string): [number, number] {
+function limitsFor(model: string, name: string, type: string): [number, number] {
   const n = name.toLowerCase();
+  if (n === "percentage") return [0, 100]; // a beneficiary's share
+  if (model === "HealthcareExpense" && (n === "amount" || n === "insurancecovered")) return [0, MAX_MONEY];
   if (type === "Int") {
     if (/age$|age\b/.test(n) && !/percentage|usage|image|page|message/.test(n)) return [0, 120];
     if (/score$/.test(n)) return [0, 10];
@@ -41,7 +43,7 @@ function limitsFor(name: string, type: string): [number, number] {
   return [-MAX_MONEY, MAX_MONEY];
 }
 
-function fieldSchema(field: DmmfField, name: string): z.ZodType {
+function fieldSchema(model: string, field: DmmfField, name: string): z.ZodType {
   let base: z.ZodType;
   if (field.kind === "enum") {
     const values = Object.values((PrismaClientExports as unknown as Record<string, Record<string, string>>)[field.type] ?? {});
@@ -50,18 +52,20 @@ function fieldSchema(field: DmmfField, name: string): z.ZodType {
     switch (field.type) {
       case "String":
         base = field.isList ? z.array(z.string().max(200)).max(50) : z.string().max(MAX_STRING);
+        // Totals group by the currency code, so "eur" and "EUR" must be one.
+        if (name === "currency") base = z.string().trim().toUpperCase().max(MAX_STRING);
         break;
       case "Boolean":
         base = z.boolean();
         break;
       case "Int": {
-        const [min, max] = limitsFor(name, "Int");
+        const [min, max] = limitsFor(model, name, "Int");
         base = z.number().int().min(min).max(max);
         break;
       }
       case "Float":
       case "Decimal": {
-        const [min, max] = limitsFor(name, "Decimal");
+        const [min, max] = limitsFor(model, name, "Decimal");
         base = z.union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/).max(30).transform(Number)]).pipe(z.number().finite().min(min).max(max));
         break;
       }
@@ -96,7 +100,7 @@ export function modelBodySchema(model: string, allowed: readonly string[], opts:
   for (const name of allowed) {
     const f = m.fields.find((x) => x.name === name);
     if (!f) throw new Error(`Unknown field ${model}.${name}`);
-    const schema = fieldSchema(f, name);
+    const schema = fieldSchema(model, f, name);
     shape[name] = opts.partial || !(opts.required ?? []).includes(name) ? schema.optional() : schema;
   }
   for (const id of opts.ids ?? []) shape[id] = z.string().uuid();

@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { totalsByCurrency } from "@/lib/display-currency";
 import { getDisplayCurrency } from "@/lib/display-currency-store";
 
+// An empty number box of the form arrives as null.
 const createPropertySchema = z.object({
   name: z.string().min(1, "Property name is required").max(200),
   propertyType: z.enum([
@@ -37,16 +38,16 @@ const createPropertySchema = z.object({
   currency: z.string().length(3).default("EUR"),
   ownershipPercent: z.number().min(0).max(100).default(100),
   coOwners: z.array(z.any()).default([]),
-  squareMeters: z.number().positive().optional(),
-  bedrooms: z.number().int().nonnegative().optional(),
-  bathrooms: z.number().nonnegative().optional(),
-  yearBuilt: z.number().int().min(1800).max(2100).optional(),
-  lotSize: z.number().positive().optional(),
-  rentalIncome: z.number().nonnegative().optional(),
-  monthlyExpenses: z.number().nonnegative().optional(),
-  annualTaxes: z.number().nonnegative().optional(),
-  annualInsurance: z.number().nonnegative().optional(),
-  hoaFees: z.number().nonnegative().optional(),
+  squareMeters: z.number().positive().nullish(),
+  bedrooms: z.number().int().nonnegative().nullish(),
+  bathrooms: z.number().nonnegative().nullish(),
+  yearBuilt: z.number().int().min(1800).max(2100).nullish(),
+  lotSize: z.number().positive().nullish(),
+  rentalIncome: z.number().nonnegative().nullish(),
+  monthlyExpenses: z.number().nonnegative().nullish(),
+  annualTaxes: z.number().nonnegative().nullish(),
+  annualInsurance: z.number().nonnegative().nullish(),
+  hoaFees: z.number().nonnegative().nullish(),
   isRental: z.boolean().default(false),
   isPrimaryResidence: z.boolean().default(false),
   isVacationHome: z.boolean().default(false),
@@ -164,7 +165,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const parseResult = createPropertySchema.safeParse(body);
 
     if (!parseResult.success) {

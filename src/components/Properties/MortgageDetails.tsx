@@ -495,7 +495,16 @@ function MortgageForm({
         : `/api/properties/${propertyId}/mortgages`;
       const method = isEditing ? "PUT" : "POST";
 
-      await requestJson(url, jsonInit(method, formData), isEditing ? "The mortgage was not saved" : "The mortgage was not added");
+      // The number boxes hold text; the API takes numbers.
+      const body = {
+        ...formData,
+        originalAmount: Number(formData.originalAmount),
+        currentBalance: Number(formData.currentBalance),
+        monthlyPayment: Number(formData.monthlyPayment),
+        interestRate: Number(formData.interestRate),
+        termMonths: Number(formData.termMonths),
+      };
+      await requestJson(url, jsonInit(method, body), isEditing ? "The mortgage was not saved" : "The mortgage was not added");
       onSuccess();
     } catch (err) {
       setError(messageOf(err, "The mortgage was not saved. Try again."));

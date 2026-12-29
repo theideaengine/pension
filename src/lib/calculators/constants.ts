@@ -222,7 +222,13 @@ export const PFLEGEVERSICHERUNG_RENTNER: Figure<{ rate: number; childlessSurchar
 // UNITED KINGDOM: State Pension
 // =============================================================================
 
-/** Full new State Pension, pounds a week, tax year 2026 to 2027. */
+/**
+ * Full new State Pension, pounds a week, tax year 2026 to 2027.
+ *
+ * For 2027 to 2028 GOV.UK published PROPOSED rates on 11 November 2026 (full new State Pension 250.70 a week,
+ * basic 192.10, from April 2027). Not used in any calculation until they are confirmed:
+ * https://www.gov.uk/government/publications/benefit-and-pension-rates-2027-to-2028/proposed-benefit-and-pension-rates-2027-to-2028
+ */
 export const UK_NEW_STATE_PENSION_WEEKLY: Figure<number> = {
   value: 241.3,
   validFrom: "2026-04-06",

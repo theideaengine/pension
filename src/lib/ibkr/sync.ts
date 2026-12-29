@@ -79,11 +79,15 @@ export async function syncPositions(
       }
     }
 
-    // Mark holdings not in IBKR as zero quantity (position closed)
-    const ibkrSymbols = positions
-      .map((p) => p.ticker?.toUpperCase())
-      .filter(Boolean);
-    if (ibkrSymbols.length > 0) {
+    // Mark holdings not in IBKR as zero quantity (position closed). The gateway can answer with an empty list
+    // before it has loaded the account, so an empty one only counts when the summary says nothing is held.
+    const ibkrSymbols = positions.map(symbolOf);
+    let allSold = false;
+    if (positions.length === 0) {
+      const gross = (await getAccountSummary(ibkrAccountId))["grosspositionvalue"];
+      allSold = !!gross && !gross.isNull && gross.amount === 0;
+    }
+    if (ibkrSymbols.every(Boolean) && (ibkrSymbols.length > 0 || allSold)) {
       await prisma.portfolioHolding.updateMany({
         where: {
           userId,
@@ -95,6 +99,7 @@ export async function syncPositions(
           quantity: 0,
           currentValue: 0,
           unrealizedPnL: 0,
+          unrealizedPnLPercent: 0,
           lastUpdated: new Date(),
         },
       });
@@ -108,12 +113,17 @@ export async function syncPositions(
   return { updated, errors };
 }
 
+/** The symbol a position is stored under. */
+function symbolOf(pos: IBKRPosition): string {
+  return pos.ticker?.toUpperCase() || pos.contractDesc;
+}
+
 async function upsertHolding(
   userId: string,
   accountId: string,
   pos: IBKRPosition,
 ): Promise<void> {
-  const symbol = pos.ticker?.toUpperCase() || pos.contractDesc;
+  const symbol = symbolOf(pos);
   if (!symbol) return;
 
   const data = {

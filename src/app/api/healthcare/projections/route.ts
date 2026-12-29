@@ -17,7 +17,8 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const yearsToProject = parseInt(searchParams.get("years") || "10");
+    const years = parseInt(searchParams.get("years") || "10");
+    const yearsToProject = Math.min(60, Math.max(0, Number.isNaN(years) ? 10 : years));
     const inflationRate = parseFloat(searchParams.get("inflation") || "3.5"); // Healthcare inflation typically higher
 
     // The projection works on the expenses in the display currency only
@@ -47,9 +48,17 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    // A recurring cost entered again (each payment, or a new price) is still one cost: the newest row counts.
+    const newest = new Map<string, (typeof recurringExpenses)[number]>();
+    for (const expense of recurringExpenses) {
+      const key = JSON.stringify([expense.name.trim().toLowerCase(), expense.category]);
+      const seen = newest.get(key);
+      if (!seen || expense.date > seen.date) newest.set(key, expense);
+    }
+
     // Calculate base annual cost from recurring expenses
     let baseAnnualCost = 0;
-    for (const expense of recurringExpenses) {
+    for (const expense of newest.values()) {
       const amount = Number(expense.outOfPocket);
       switch (expense.frequency) {
         case "DAILY":
@@ -126,7 +135,7 @@ export async function GET(request: NextRequest) {
       })),
       projections: retirementProjections,
       totalProjectedCost: Math.round(cumulativeCost * 100) / 100,
-      recurringExpensesCount: recurringExpenses.length,
+      recurringExpensesCount: newest.size,
       assumptions: {
         healthcareInflationRate: inflationRate,
         retirementCostMultiplier: retirementMultiplier,

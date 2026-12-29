@@ -16,6 +16,7 @@ import { getDisplayCurrency } from "@/lib/display-currency-store";
 import { verifyAuth } from "@/lib/auth";
 import { createCashFlowItemSchema } from "@/lib/validation/schemas";
 import { updateSchemaFrom } from "@/lib/update-schema";
+import { repeatsBetween } from "@/lib/recurrence";
 
 const updateCashFlowItemSchema = updateSchemaFrom(createCashFlowItemSchema).extend({ id: z.string().uuid("Invalid ID format") });
 
@@ -47,13 +48,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Invalid endDate" }, { status: 400 });
     }
 
-    const items = await prisma.cashFlowItem.findMany({
+    // Recurring entries are loaded whatever their date: their repeats can fall in the range.
+    const stored = await prisma.cashFlowItem.findMany({
       where: {
         userId: payload.userId,
-        date: {
-          gte: filterStart,
-          lte: filterEnd,
-        },
+        OR: [
+          { date: { gte: filterStart, lte: filterEnd } },
+          { isRecurring: true, date: { lte: filterEnd } },
+        ],
         ...(type && { type: type as "INCOME" | "EXPENSE" | "TRANSFER" }),
         ...(certainty && {
           certainty: certainty as
@@ -66,15 +68,13 @@ export async function GET(request: NextRequest) {
       orderBy: { date: "asc" },
     });
 
-    // Generate projections for recurring items if requested
-    let projectedItems: typeof items = [];
-    if (projection) {
-      const recurringItems = items.filter((i) => i.isRecurring);
-      projectedItems = generateProjections(
-        recurringItems,
-        filterEnd,
-      ) as typeof items;
-    }
+    const items = stored.filter((i) => i.date >= filterStart && i.date <= filterEnd);
+    const projectedItems: typeof stored = generateRepeats(
+      stored.filter((i) => i.isRecurring),
+      filterStart,
+      filterEnd,
+      projection,
+    );
 
     // Combine actual and projected items
     const allItems = [...items, ...projectedItems].sort(
@@ -162,7 +162,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const parseResult = createCashFlowItemSchema.safeParse(body);
 
     if (!parseResult.success) {
@@ -346,69 +346,28 @@ export async function DELETE(request: NextRequest) {
   }
 }
 
-// Generate future projections for recurring items
-const MAX_PROJECTIONS_PER_ITEM = 52;
-
-function generateProjections(
-  items: Record<string, unknown>[],
+// The repeats of recurring entries in the range. Repeats up to today have happened and are always listed;
+// later ones only when the projection is asked for. When the stored entry itself lies before the range, the
+// first repeat carries what the page needs to edit or delete it.
+function generateRepeats<T extends { id: string; date: Date; frequency: string | null; certainty: string }>(
+  items: T[],
+  startDate: Date,
   endDate: Date,
-): Record<string, unknown>[] {
-  const projections: Record<string, unknown>[] = [];
+  projection: boolean,
+) {
   const now = new Date();
 
-  for (const item of items) {
-    if (!item.frequency) continue;
-
-    let nextDate = new Date(item.date as string);
-
-    // Skip to future dates
-    while (nextDate <= now) {
-      nextDate = advanceDate(nextDate, item.frequency as string);
-    }
-
-    // Generate projections until end date (capped to prevent runaway loops)
-    let count = 0;
-    while (nextDate <= endDate && count < MAX_PROJECTIONS_PER_ITEM) {
-      projections.push({
-        ...item,
-        id: `projected-${item.id}-${nextDate.getTime()}`,
-        date: new Date(nextDate),
-        month: nextDate.getMonth() + 1,
-        year: nextDate.getFullYear(),
-        certainty: item.certainty === "CONFIRMED" ? "EXPECTED" : item.certainty,
-        isProjected: true,
-      });
-      nextDate = advanceDate(nextDate, item.frequency as string);
-      count++;
-    }
-  }
-
-  return projections;
-}
-
-function advanceDate(date: Date, frequency: string): Date {
-  const next = new Date(date);
-
-  switch (frequency) {
-    case "DAILY":
-      next.setDate(next.getDate() + 1);
-      break;
-    case "WEEKLY":
-      next.setDate(next.getDate() + 7);
-      break;
-    case "BIWEEKLY":
-      next.setDate(next.getDate() + 14);
-      break;
-    case "MONTHLY":
-      next.setMonth(next.getMonth() + 1);
-      break;
-    case "QUARTERLY":
-      next.setMonth(next.getMonth() + 3);
-      break;
-    case "YEARLY":
-      next.setFullYear(next.getFullYear() + 1);
-      break;
-  }
-
-  return next;
+  return items.flatMap((item) => {
+    const until = projection || endDate < now ? endDate : now;
+    return repeatsBetween(item.date, item.frequency ?? "", startDate, until).map((date, i) => ({
+      ...item,
+      id: `projected-${item.id}-${date.getTime()}`,
+      date,
+      month: date.getUTCMonth() + 1,
+      year: date.getUTCFullYear(),
+      certainty: date > now && item.certainty === "CONFIRMED" ? "EXPECTED" : item.certainty,
+      isProjected: true,
+      ...(i === 0 && item.date < startDate && { sourceId: item.id, anchorDate: item.date, anchorCertainty: item.certainty }),
+    }));
+  });
 }

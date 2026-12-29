@@ -233,7 +233,7 @@ export default function PensionsPage() {
       const url = editingId ? `/api/pensions/${editingId}` : "/api/pensions";
       await requestJson(
         url,
-        jsonInit(editingId ? "PUT" : "POST", { ...formData, currency: formData.currency || money.currency }),
+        jsonInit(editingId ? "PUT" : "POST", { ...formData, currency: formData.currency || money.currency, vestingDate: formData.vestingDate || null }),
         editingId ? "The pension was not saved" : "The pension was not added",
       );
       handleCloseDialog();

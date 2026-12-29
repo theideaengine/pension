@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { capDecimal } from "@/lib/decimal";
 import { MarketDataOffError, fetchQuotes } from "@/lib/market-data";
 
 export async function POST() {
@@ -38,7 +39,7 @@ export async function POST() {
           currentPrice: q.currentPrice,
           currentValue: value,
           unrealizedPnL: value - cost,
-          unrealizedPnLPercent: cost > 0 ? ((value - cost) / cost) * 100 : 0,
+          unrealizedPnLPercent: cost > 0 ? capDecimal(((value - cost) / cost) * 100, 8, 4) : 0,
           lastUpdated: new Date(),
         },
       });

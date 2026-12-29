@@ -836,6 +836,9 @@ model PensionGapAnalysis {
   existingAssets  Decimal       @default(0) @map("existing_assets") @db.Decimal(18, 2)
   monthlyContribution Decimal   @default(0) @map("monthly_contribution") @db.Decimal(18, 2)
 
+  // What the calculator page calculated with (sources, start ages, indexation, fees)
+  calculationInputs Json?       @map("calculation_inputs")
+
   // Calculated results
   monthlyGap      Decimal?      @map("monthly_gap") @db.Decimal(18, 2)
   annualGap       Decimal?      @map("annual_gap") @db.Decimal(18, 2)

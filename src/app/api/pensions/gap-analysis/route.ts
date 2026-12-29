@@ -13,6 +13,8 @@ import {
   createGapAnalysis,
   getGapAnalysesByUser,
 } from "@/lib/database/pensionService";
+import { calculateGapAnalysis } from "@/lib/calculators/gap-analysis";
+import { calculateGapFromRecord, gapRecordResults } from "@/lib/calculators/gap-record";
 import { getSession } from "@/lib/auth";
 
 // POST /api/pensions/gap-analysis - Create new gap analysis
@@ -50,6 +52,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Calculated right away, so the Overview never shows a saved analysis as "not calculated". The calculator
+    // page sends what it calculated with (sources, start ages, indexation, fees), and that is kept.
+    const inputs = body.calculationInputs;
+    const result = inputs ? calculateGapAnalysis(inputs) : calculateGapFromRecord(body);
+
     const analysis = await createGapAnalysis(userId, {
       name: body.name,
       germanPensionId: body.germanPensionId,
@@ -58,7 +65,7 @@ export async function POST(request: NextRequest) {
       lifeExpectancy: body.lifeExpectancy,
       desiredMonthlyIncome: body.desiredMonthlyIncome,
       currency: body.currency,
-      expectedMonthlyPension: body.expectedMonthlyPension,
+      expectedMonthlyPension: inputs ? result.monthlyBreakdown.totalPensionIncome : body.expectedMonthlyPension,
       germanPensionAmount: body.germanPensionAmount ?? undefined,
       privatePensionAmount: body.privatePensionAmount ?? undefined,
       otherIncomeAmount: body.otherIncomeAmount ?? undefined,
@@ -67,6 +74,8 @@ export async function POST(request: NextRequest) {
       existingAssets: body.existingAssets,
       monthlyContribution: body.monthlyContribution,
       notes: body.notes ?? undefined,
+      calculationInputs: inputs,
+      results: gapRecordResults(result),
     });
 
     return NextResponse.json({
@@ -77,6 +86,12 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof RangeError) {
+      return NextResponse.json(
+        { success: false, error: { code: "INVALID_INPUT", message: error.message } },
+        { status: 400 },
+      );
+    }
     logger.error("Error creating gap analysis", {
       error: error instanceof Error ? error.message : String(error),
     });

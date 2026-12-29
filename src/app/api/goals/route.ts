@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { verifyAuth } from "@/lib/auth";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { logger } from "@/lib/logger";
+import { capDecimal } from "@/lib/decimal";
 import { GOAL_STATUSES, GOAL_TYPES, createGoalSchema, progressPercent, projectedCompletion, summarizeGoals } from "@/lib/goals";
 import { getDisplayCurrency } from "@/lib/display-currency-store";
 
@@ -118,7 +119,7 @@ export async function POST(request: NextRequest) {
         currency: goalCurrency,
         startDate: startDate ? new Date(startDate) : new Date(),
         targetDate: new Date(targetDate),
-        progressPercent: progress,
+        progressPercent: capDecimal(progress, 5, 2),
         monthlyContribution,
         projectedCompletion: projected,
         linkedAccountId,

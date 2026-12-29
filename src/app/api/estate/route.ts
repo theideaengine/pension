@@ -13,6 +13,9 @@ import {
   Prisma,
 } from "@prisma/client";
 
+// The date boxes of the form send YYYY-MM-DD.
+const date = z.string().datetime().or(z.iso.date());
+
 const createEstatePlanSchema = z.object({
   documentType: z.enum([
     "WILL",
@@ -27,18 +30,15 @@ const createEstatePlanSchema = z.object({
   ]),
   title: z.string().min(1, "Title is required").max(200),
   description: z.string().max(2000).optional(),
-  status: z.enum(["DRAFT", "ACTIVE", "SUPERSEDED", "REVOKED"]).default("DRAFT"),
-  createdDate: z
-    .string()
-    .datetime()
-    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
-  lastReviewDate: z.string().datetime().optional().nullable(),
-  nextReviewDate: z.string().datetime().optional().nullable(),
-  expiryDate: z.string().datetime().optional().nullable(),
+  status: z.enum(["DRAFT", "REVIEW", "ACTIVE", "SUPERSEDED", "REVOKED"]).default("DRAFT"),
+  createdDate: date,
+  lastReviewDate: date.optional().nullable(),
+  nextReviewDate: date.optional().nullable(),
+  expiryDate: date.optional().nullable(),
   attorney: z.string().max(200).optional(),
   attorneyContact: z.string().max(500).optional(),
   notarized: z.boolean().default(false),
-  notarizedDate: z.string().datetime().optional().nullable(),
+  notarizedDate: date.optional().nullable(),
   witnesses: z.array(z.any()).default([]),
   documentUrl: z.string().url().max(500).optional(),
   storageLocation: z.string().max(500).optional(),
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
     const [session, authError] = await withAuth(() => requireUser());
     if (authError) return authError;
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const parseResult = createEstatePlanSchema.safeParse(body);
 
     if (!parseResult.success) {

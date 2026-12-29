@@ -1,6 +1,7 @@
 // Holdings: the rules for adding and changing one, and the figures derived from quantity, cost and price.
 
 import { z } from "zod";
+import { capDecimal } from "./decimal";
 import { splitTotals, totalsByCurrency } from "./display-currency";
 
 export const ASSET_TYPES = ["STOCK", "ETF", "BOND", "MUTUAL_FUND", "REIT", "CRYPTO", "COMMODITY", "CASH", "OTHER"] as const;
@@ -62,7 +63,7 @@ export function valueHolding(h: { quantity: number; avgCostBasis: number; curren
   return {
     currentValue,
     unrealizedPnL: currentValue - cost,
-    unrealizedPnLPercent: cost > 0 ? ((currentValue - cost) / cost) * 100 : 0,
+    unrealizedPnLPercent: cost > 0 ? capDecimal(((currentValue - cost) / cost) * 100, 8, 4) : 0,
   };
 }
 

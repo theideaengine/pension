@@ -27,6 +27,13 @@ export async function GET(request: NextRequest) {
       200,
     );
 
+    if (year && !(/^\d{4}$/.test(year) && Number(year) >= 1900 && Number(year) <= 2200)) {
+      return NextResponse.json({ error: "Invalid year" }, { status: 400 });
+    }
+    if (category && !Object.values(HealthcareCategory).includes(category)) {
+      return NextResponse.json({ error: "Invalid category" }, { status: 400 });
+    }
+
     const where = {
       userId: session.user.id,
       ...(year && { year: parseInt(year) }),

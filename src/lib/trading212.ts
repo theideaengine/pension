@@ -5,6 +5,7 @@
 // Rate limiting: max 1 request/second enforced via queue
 // =============================================================================
 
+import { capDecimal } from "./decimal";
 import { logger } from "./logger";
 
 const TRADING212_BASE_URL = "https://live.trading212.com";
@@ -110,7 +111,7 @@ export function holdingFrom(p: Trading212Position, now: Date = new Date()): Hold
     currentPrice: price,
     currentValue: cents(value),
     unrealizedPnL: cents(value - cost),
-    unrealizedPnLPercent: cost > 0 ? ((value - cost) / cost) * 100 : 0,
+    unrealizedPnLPercent: cost > 0 ? capDecimal(((value - cost) / cost) * 100, 8, 4) : 0,
     firstPurchaseDate: Number.isFinite(bought.getTime()) ? bought : now,
   };
 }
@@ -159,7 +160,9 @@ export async function fetchPositions(
   try {
     const response = await fetchWithAuth(apiKey, "/api/v0/equity/positions");
     const data = await response.json();
-    return Array.isArray(data) ? data : [];
+    // Anything but a list is no answer: an empty list would read as "everything sold".
+    if (!Array.isArray(data)) throw new Error("Trading212 API error: the positions answer is not a list");
+    return data;
   } catch (error) {
     logger.error("Trading212 fetchPositions failed", {
       error: error instanceof Error ? error.message : String(error),

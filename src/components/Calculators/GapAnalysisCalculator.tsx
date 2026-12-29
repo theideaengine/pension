@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { germanPrefill, type SavedGermanPension } from "@/lib/calculators/gap-prefill";
 import type { Currency, GapAnalysisResult } from "@/lib/calculators/gap-types";
 import { jsonInit, messageOf, requestJson } from "@/lib/client-api";
 import { useMoney } from "@/components/CurrencyProvider";
@@ -46,6 +47,8 @@ export function GapAnalysisCalculator() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [result, setResult] = useState<GapAnalysisResult | null>(null);
+  // What the shown result was calculated with: saving sends this, not what the form says by then.
+  const [calculated, setCalculated] = useState<Record<string, unknown> | null>(null);
 
   // The amounts start in the display currency when the calculator knows it (it works in EUR, GBP and USD)
   useEffect(() => {
@@ -61,17 +64,14 @@ export function GapAnalysisCalculator() {
   async function prefill() {
     setError(null);
     try {
-      const de = await requestJson<{ data?: Array<{ name: string; calculatedMonthlyPension: unknown; plannedRetirementAge: unknown }> }>(
+      const de = await requestJson<{ data?: SavedGermanPension[] }>(
         "/api/pensions/german",
         undefined,
         "Could not load your saved German pensions",
       );
       const next: SourceForm[] = [];
-      for (const p of de.data ?? []) {
-        if (p.calculatedMonthlyPension) {
-          next.push({ name: p.name, type: "german", amount: String(Number(p.calculatedMonthlyPension)), currency: "EUR", startAge: String(Number(p.plannedRetirementAge ?? 65)), indexed: true, certainty: "100" });
-        }
-      }
+      const german = germanPrefill(de.data ?? []);
+      if (german) next.push({ ...german, type: "german", currency: "EUR", indexed: true, certainty: "100" });
       const ukRes = await requestJson<{ data?: Array<{ annualEstimate: unknown; statePensionAge: unknown }> }>(
         "/api/pensions/uk",
         undefined,
@@ -95,33 +95,33 @@ export function GapAnalysisCalculator() {
     setError(null);
     const fxRates: Record<string, number> = {};
     for (const c of foreign) if (fx[c]) fxRates[c] = Number(fx[c]);
+    const inputs = {
+      currentAge: Number(currentAge),
+      retirementAge: Number(retirementAge),
+      lifeExpectancy: Number(lifeExpectancy),
+      desiredMonthlyIncome: Number(desired),
+      currency: currency || undefined,
+      fxRates,
+      pensionSources: sources
+        .filter((s) => s.amount !== "")
+        .map((s) => ({
+          name: s.name || "Income source",
+          type: s.type,
+          monthlyAmount: Number(s.amount),
+          currency: s.currency || currency || undefined,
+          startAge: Number(s.startAge),
+          inflationAdjusted: s.indexed,
+          certainty: Number(s.certainty),
+        })),
+      existingAssets: Number(assets) || 0,
+      monthlyContribution: Number(saving) || 0,
+      inflationRate: Number(inflation) / 100,
+      investmentReturnRate: Number(ret) / 100,
+      annualFeeRate: Number(fees) / 100,
+    };
     try {
-      setResult(
-        await post<GapAnalysisResult>("/api/calculators/gap", {
-          currentAge: Number(currentAge),
-          retirementAge: Number(retirementAge),
-          lifeExpectancy: Number(lifeExpectancy),
-          desiredMonthlyIncome: Number(desired),
-          currency: currency || undefined,
-          fxRates,
-          pensionSources: sources
-            .filter((s) => s.amount !== "")
-            .map((s) => ({
-              name: s.name || "Income source",
-              type: s.type,
-              monthlyAmount: Number(s.amount),
-              currency: s.currency || currency || undefined,
-              startAge: Number(s.startAge),
-              inflationAdjusted: s.indexed,
-              certainty: Number(s.certainty),
-            })),
-          existingAssets: Number(assets) || 0,
-          monthlyContribution: Number(saving) || 0,
-          inflationRate: Number(inflation) / 100,
-          investmentReturnRate: Number(ret) / 100,
-          annualFeeRate: Number(fees) / 100,
-        }),
-      );
+      setResult(await post<GapAnalysisResult>("/api/calculators/gap", inputs));
+      setCalculated(inputs);
     } catch (err) {
       setResult(null);
       setError(err as ApiFailure);
@@ -235,6 +235,7 @@ export function GapAnalysisCalculator() {
               </p>
             </div>
             <SaveButton
+              key={result.metadata.calculatedAt}
               label="Save this analysis"
               doneText="Saved. It shows on the Overview."
               onSave={async () => {
@@ -242,16 +243,17 @@ export function GapAnalysisCalculator() {
                   "/api/pensions/gap-analysis",
                   jsonInit("POST", {
                     name: "Gap analysis",
-                    currentAge: Number(currentAge),
-                    retirementAge: Number(retirementAge),
-                    lifeExpectancy: Number(lifeExpectancy),
-                    desiredMonthlyIncome: Number(desired),
+                    currentAge: calculated?.currentAge,
+                    retirementAge: calculated?.retirementAge,
+                    lifeExpectancy: calculated?.lifeExpectancy,
+                    desiredMonthlyIncome: calculated?.desiredMonthlyIncome,
                     currency: result.assumptions.currency,
-                    expectedMonthlyPension: Math.round((Number(desired) * result.summary.coveragePercent) / 100),
-                    inflationRate: Number(inflation),
-                    expectedReturnRate: Number(ret),
-                    existingAssets: Number(assets) || 0,
-                    monthlyContribution: Number(saving) || 0,
+                    expectedMonthlyPension: result.monthlyBreakdown.totalPensionIncome,
+                    inflationRate: result.assumptions.inflationRate * 100,
+                    expectedReturnRate: result.assumptions.investmentReturnRate * 100,
+                    existingAssets: calculated?.existingAssets,
+                    monthlyContribution: calculated?.monthlyContribution,
+                    calculationInputs: calculated,
                   }),
                   "Saving failed",
                 );

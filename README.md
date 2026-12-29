@@ -155,7 +155,7 @@ By hand, with scripts that need a running stack:
 - `node scripts/check-isolation.mjs`: against the real database one user cannot read, change or delete another user's records, and bad input is refused with 400.
 - Back up and restore with the commands in "Back up and restore", in Windows PowerShell 5.1, PowerShell 7, Command Prompt and Git Bash: on the same installation, and on a fresh installation with and without the `keys` folder (sign-in and data came back each time).
 
-Not tested: other operating systems, a real Trading 212 or Interactive Brokers account, the Anthropic, OpenAI and Finnhub options, upgrading from an earlier database, and any screen of Property, Healthcare, Estate and Places to retire beyond the page check (about 4,000 lines of components have no unit tests). The German pension value for July 2027 and the UK rates for April 2027 are not yet announced officially, so they are not in the figures.
+Not tested: other operating systems, a real Trading 212 or Interactive Brokers account, the Anthropic, OpenAI and Finnhub options, upgrading from an earlier database, and any screen of Property, Healthcare, Estate and Places to retire beyond the page check (about 4,000 lines of components have no unit tests). The German pension value for July 2027 is not yet announced officially. For April 2027 GOV.UK published [proposed UK rates](https://www.gov.uk/government/publications/benefit-and-pension-rates-2027-to-2028/proposed-benefit-and-pension-rates-2027-to-2028) on 11 November 2026 (full new State Pension 250.70 a week); they are not final. Neither is in the figures.
 
 ## Develop
 

@@ -260,6 +260,8 @@ export async function createGapAnalysis(
     existingAssets?: number;
     monthlyContribution?: number;
     notes?: string;
+    calculationInputs?: object;
+    results?: GapResults;
   },
 ) {
   return prisma.pensionGapAnalysis.create({
@@ -276,11 +278,13 @@ export async function createGapAnalysis(
       germanPensionAmount: data.germanPensionAmount,
       privatePensionAmount: data.privatePensionAmount,
       otherIncomeAmount: data.otherIncomeAmount,
-      inflationRate: data.inflationRate || 2.0,
-      expectedReturnRate: data.expectedReturnRate || 5.0,
+      inflationRate: data.inflationRate ?? 2.0,
+      expectedReturnRate: data.expectedReturnRate ?? 5.0,
       existingAssets: data.existingAssets || 0,
       monthlyContribution: data.monthlyContribution || 0,
       notes: data.notes,
+      calculationInputs: data.calculationInputs as Prisma.InputJsonValue | undefined,
+      ...(data.results && { ...data.results, lastCalculatedAt: new Date() }),
     },
     include: {
       germanPension: true,
@@ -328,6 +332,7 @@ export async function updateGapAnalysis(
     existingAssets: number;
     monthlyContribution: number;
     notes: string;
+    calculationInputs: Prisma.InputJsonValue | typeof Prisma.DbNull;
   }>,
 ) {
   return prisma.pensionGapAnalysis.update({
@@ -339,19 +344,18 @@ export async function updateGapAnalysis(
   });
 }
 
-export async function updateGapAnalysisResults(
-  id: string,
-  results: {
-    monthlyGap: number;
-    annualGap: number;
-    totalLifetimeGap: number;
-    inflationAdjustedGap: number;
-    requiredSavings: number;
-    requiredMonthlyContribution: number;
-    yearByYearProjection?: object;
-    gapStatus: "NOT_CALCULATED" | "ON_TRACK" | "AT_RISK" | "CRITICAL";
-  },
-) {
+export interface GapResults {
+  monthlyGap: number;
+  annualGap: number;
+  totalLifetimeGap: number;
+  inflationAdjustedGap: number;
+  requiredSavings: number;
+  requiredMonthlyContribution: number;
+  yearByYearProjection?: object;
+  gapStatus: "NOT_CALCULATED" | "ON_TRACK" | "AT_RISK" | "CRITICAL";
+}
+
+export async function updateGapAnalysisResults(id: string, results: GapResults) {
   return prisma.pensionGapAnalysis.update({
     where: { id },
     data: {

@@ -199,13 +199,15 @@ export async function getAllPositions(
 
   while (hasMore) {
     const positions = await getPositions(accountId, page);
+    // A list cut short must not pass for the whole one: the sync zeroes what is missing from it.
+    if (!Array.isArray(positions)) throw new Error("IBKR API error: the positions answer is not a list");
     if (positions.length === 0) {
       hasMore = false;
     } else {
       allPositions.push(...positions);
       page++;
       // Safety limit
-      if (page > 50) break;
+      if (page > 50) throw new Error("IBKR API error: too many pages of positions");
     }
   }
 

@@ -8,6 +8,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { logger } from "@/lib/logger";
+import { capDecimal } from "@/lib/decimal";
 import { prisma } from "@/lib/prisma";
 import { verifyAuth } from "@/lib/auth";
 import { progressPercent, projectedCompletion, updateGoalSchema } from "@/lib/goals";
@@ -146,7 +147,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         ...(linkedAccountId !== undefined && { linkedAccountId }),
         ...(color !== undefined && { color }),
         ...(icon !== undefined && { icon }),
-        progressPercent: progress,
+        progressPercent: capDecimal(progress, 5, 2),
         projectedCompletion: projected,
         completedAt,
       },

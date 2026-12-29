@@ -12,8 +12,10 @@ import { logger } from "@/lib/logger";
 import { agesProblem } from "@/lib/validation/scenario";
 import { updateGapRecordBody } from "@/lib/validation/gap-record";
 import { getSession } from "@/lib/auth";
+import { Prisma } from "@prisma/client";
 import { calculateGapAnalysis } from "@/lib/calculators/gap-analysis";
-import type { Currency, PensionSource } from "@/lib/calculators/gap-types";
+import { calculateGapFromRecord, gapRecordResults } from "@/lib/calculators/gap-record";
+import type { Currency, GapAnalysisInputs } from "@/lib/calculators/gap-types";
 import {
   getGapAnalysis,
   updateGapAnalysis,
@@ -25,56 +27,18 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-// Gap calculation: the same function the calculator page uses (today's money, see gap-analysis.ts).
-function calculateGap(params: {
-  currentAge: number;
-  retirementAge: number;
-  lifeExpectancy: number;
-  desiredMonthlyIncome: number;
-  expectedMonthlyPension: number;
-  germanPensionAmount: number | null;
-  privatePensionAmount: number | null;
-  otherIncomeAmount: number | null;
-  currency: Currency;
-  inflationRate: number;
-  expectedReturnRate: number;
-  existingAssets: number;
-  monthlyContribution: number;
-}) {
-  const split = [params.germanPensionAmount, params.privatePensionAmount, params.otherIncomeAmount];
-  const hasSplit = split.some((v) => v !== null && v > 0);
-  const base = { currency: params.currency, startAge: params.retirementAge, certainty: 100 };
-  const pensionSources: PensionSource[] = hasSplit
-    ? [
-        { ...base, name: "State pension", type: "german" as const, monthlyAmount: params.germanPensionAmount ?? 0, inflationAdjusted: true },
-        { ...base, name: "Private pension", type: "private" as const, monthlyAmount: params.privatePensionAmount ?? 0, inflationAdjusted: false },
-        { ...base, name: "Other income", type: "other" as const, monthlyAmount: params.otherIncomeAmount ?? 0, inflationAdjusted: false },
-      ].filter((x) => x.monthlyAmount > 0)
-    : [{ ...base, name: "Expected pension", type: "other" as const, monthlyAmount: params.expectedMonthlyPension, inflationAdjusted: true }];
-
-  const r = calculateGapAnalysis({
-    currentAge: params.currentAge,
-    retirementAge: params.retirementAge,
-    lifeExpectancy: params.lifeExpectancy,
-    desiredMonthlyIncome: params.desiredMonthlyIncome,
-    currency: params.currency,
-    pensionSources,
-    existingAssets: params.existingAssets,
-    monthlyContribution: params.monthlyContribution,
-    inflationRate: params.inflationRate / 100,
-    investmentReturnRate: params.expectedReturnRate / 100,
-  });
-  const status = r.summary.status === "SURPLUS" ? "ON_TRACK" : r.summary.status;
+// The stored calculator inputs after an edit of the record. A new pension total or currency replaces the list of
+// sources, which the record cannot express, so the stored inputs are dropped.
+function editedInputs(stored: GapAnalysisInputs, edit: Partial<Record<string, unknown>>) {
+  const replaced = ["expectedMonthlyPension", "germanPensionAmount", "privatePensionAmount", "otherIncomeAmount", "currency"];
+  if (replaced.some((k) => edit[k] !== undefined)) return Prisma.DbNull;
+  const same = ["currentAge", "retirementAge", "lifeExpectancy", "desiredMonthlyIncome", "existingAssets", "monthlyContribution"];
   return {
-    monthlyGap: r.summary.monthlyGap,
-    annualGap: r.summary.annualGap,
-    totalLifetimeGap: r.summary.lifetimeGap, // today's money
-    inflationAdjustedGap: r.summary.lifetimeGapNominal, // future euros
-    requiredSavings: r.savingsRequirement.requiredLumpSum,
-    requiredMonthlyContribution: r.savingsRequirement.requiredMonthlySavings,
-    yearByYearProjection: r.yearlyProjections as unknown as object,
-    gapStatus: status as "ON_TRACK" | "AT_RISK" | "CRITICAL",
-  };
+    ...stored,
+    ...Object.fromEntries(same.filter((k) => edit[k] !== undefined).map((k) => [k, edit[k]])),
+    ...(typeof edit.inflationRate === "number" && { inflationRate: edit.inflationRate / 100 }),
+    ...(typeof edit.expectedReturnRate === "number" && { investmentReturnRate: edit.expectedReturnRate / 100 }),
+  } as unknown as Prisma.InputJsonValue;
 }
 
 // GET /api/pensions/gap-analysis/[id] - Get gap analysis
@@ -159,7 +123,11 @@ export async function PUT(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: problem } }, { status: 400 });
     }
     const data = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
-    const analysis = await updateGapAnalysis(id, data);
+    const stored = existing.calculationInputs as unknown as GapAnalysisInputs | null;
+    const analysis = await updateGapAnalysis(id, {
+      ...data,
+      ...(stored && { calculationInputs: editedInputs(stored, parsed.data) }),
+    });
 
     return NextResponse.json({
       success: true,
@@ -205,8 +173,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    // Calculate gap
-    const results = calculateGap({
+    // With stored calculator inputs the result is the one the screen showed; without them, from the record's columns.
+    const stored = analysis.calculationInputs as unknown as GapAnalysisInputs | null;
+    const results = gapRecordResults(stored ? calculateGapAnalysis(stored) : calculateGapFromRecord({
       currentAge: analysis.currentAge,
       retirementAge: analysis.retirementAge,
       lifeExpectancy: analysis.lifeExpectancy,
@@ -220,7 +189,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       expectedReturnRate: Number(analysis.expectedReturnRate),
       existingAssets: Number(analysis.existingAssets),
       monthlyContribution: Number(analysis.monthlyContribution),
-    });
+    }));
 
     // Update results
     await updateGapAnalysisResults(id, results);

@@ -82,6 +82,10 @@ interface CashFlowItem {
   certainty: string;
   runningBalance: number | null;
   isProjected?: boolean;
+  /** On the first repeat of an entry that is older than the list: the stored entry behind it. */
+  sourceId?: string;
+  anchorDate?: string;
+  anchorCertainty?: string;
 }
 
 interface MonthlyData {
@@ -179,20 +183,20 @@ export default function CashFlowPage() {
   };
 
   const openEdit = (item: CashFlowItem) => {
-    setEditingId(item.id);
+    setEditingId(item.sourceId ?? item.id);
     setFormData({
       name: item.name,
       description: item.description ?? "",
       type: item.type,
       amount: String(Number(item.amount)),
       currency: item.currency,
-      date: item.date.slice(0, 10),
+      date: (item.anchorDate ?? item.date).slice(0, 10),
       isRecurring: item.isRecurring,
       frequency: item.frequency ?? "",
       category: item.category ?? "",
       source: item.source ?? "",
       destination: item.destination ?? "",
-      certainty: item.certainty,
+      certainty: item.anchorCertainty ?? item.certainty,
     });
     setFormError(null);
     setDialogOpen(true);
@@ -241,7 +245,7 @@ export default function CashFlowPage() {
     setDeleting(true);
     setDeleteError(null);
     try {
-      await requestJson(`/api/cash-flow?id=${encodeURIComponent(deleteTarget.id)}`, jsonInit("DELETE"), "The entry was not deleted");
+      await requestJson(`/api/cash-flow?id=${encodeURIComponent(deleteTarget.sourceId ?? deleteTarget.id)}`, jsonInit("DELETE"), "The entry was not deleted");
       setDeleteTarget(null);
       await fetchCashFlow();
     } catch (error) {
@@ -761,7 +765,7 @@ export default function CashFlowPage() {
                           {item.runningBalance === null ? "—" : formatCurrency(item.runningBalance)}
                         </TableCell>
                         <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                          {!item.isProjected && (
+                          {(!item.isProjected || item.sourceId) && (
                             <>
                               <IconButton size="small" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)} sx={{ color: themeColors.textMuted }}>
                                 <EditIcon fontSize="small" />

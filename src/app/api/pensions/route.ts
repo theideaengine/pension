@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
 
     // Extended schema for pension tracking (the shared createPensionSchema covers the
     // core fields; we extend it with additional fields used by the tracking model)

@@ -12,6 +12,7 @@ import { standardRateLimit, withRateLimit } from "@/lib/rateLimit";
 import { logger } from "@/lib/logger";
 import { runMonteCarloSchema } from "@/lib/validation/schemas";
 import { runMonteCarlo } from "@/lib/calculators/monte-carlo";
+import { capDecimal } from "@/lib/decimal";
 
 export async function GET(request: NextRequest) {
   try {
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
       return rateLimitResponse;
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const parseResult = runMonteCarloSchema.safeParse(body);
 
     if (!parseResult.success) {
@@ -140,7 +141,7 @@ export async function POST(request: NextRequest) {
         percentile95: result.percentiles.p95,
         meanEndingValue: result.mean,
         standardDeviation: result.standardDeviation,
-        safeWithdrawalRate: result.withdrawalRateAtRetirement,
+        safeWithdrawalRate: capDecimal(result.withdrawalRateAtRetirement, 5, 2),
         seed: result.seed,
         yearlyProjections: result.yearlyProjections,
         executionTimeMs: executionTime,

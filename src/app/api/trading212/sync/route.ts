@@ -92,6 +92,17 @@ export async function POST() {
       positionsUpdated++;
     }
 
+    // What is no longer among the positions was sold. An empty list only counts when the summary also says
+    // that nothing is invested, and a position without a ticker makes the list too unsure to zero anything.
+    const held = result.positions.map((p) => p.instrument?.ticker);
+    const allSold = held.length === 0 && result.summary.investments?.currentValue === 0;
+    if (held.every(Boolean) && (held.length > 0 || allSold)) {
+      await prisma.portfolioHolding.updateMany({
+        where: { userId: session.userId, accountId: account.id, symbol: { notIn: held as string[] }, quantity: { not: 0 } },
+        data: { quantity: 0, currentValue: 0, unrealizedPnL: 0, unrealizedPnLPercent: 0, lastUpdated: new Date() },
+      });
+    }
+
     // Process dividends - find matching holding for each dividend
     let dividendsAdded = 0;
     for (const dividend of result.dividends) {

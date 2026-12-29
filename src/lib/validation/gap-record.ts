@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { agesProblem } from "./scenario";
+import { gapInputSchema } from "../calculators/gap-schema";
 
 const money = z.number().finite().min(0).max(1_000_000_000);
 
@@ -36,6 +37,8 @@ export const createGapRecordBody = z
     monthlyContribution: gapRecordFields.monthlyContribution.default(0),
     notes: gapRecordFields.notes.optional(),
     germanPensionId: z.string().uuid().optional(),
+    /** What the calculator page calculated with; kept so the stored result equals the one on screen. */
+    calculationInputs: gapInputSchema.optional(),
   })
   .strict()
   .superRefine((d, ctx) => {

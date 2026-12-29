@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   try {
     const limited = await authRateLimit(request);
     if (!limited.success) return rateLimitResponse(limited);
-    const body = setupSchema.parse(await request.json());
+    const body = setupSchema.parse(await request.json().catch(() => null));
     const user = body.mode === "demo" ? await openDemo() : await createOwner(body.email, body.password, body.currency);
     await deleteSession(); // the demo session, when somebody moves on to their own books
     await createSession(user.id, request.headers.get("user-agent") || undefined);
