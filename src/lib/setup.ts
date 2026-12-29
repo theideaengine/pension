@@ -295,7 +295,7 @@ export async function openDemo(today: Date = new Date()): Promise<SetupUser> {
     });
     for (const h of d.healthcare) {
       await tx.healthcareExpense.create({
-        data: { userId, name: h.name, category: h.category, amount: h.amount, insuranceCovered: h.covered, outOfPocket: h.amount - h.covered, date: new Date(Date.UTC(year, month - 1, 5)), month, year },
+        data: { userId, name: h.name, category: h.category, amount: h.amount, insuranceCovered: h.covered, outOfPocket: h.amount - h.covered, isRecurring: h.frequency !== undefined, frequency: h.frequency, date: new Date(Date.UTC(year, month - 1, 5)), month, year },
       });
     }
 

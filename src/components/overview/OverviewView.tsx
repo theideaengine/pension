@@ -36,6 +36,12 @@ const inline = (m: Record<string, number>, shown: string) => {
   return entries.length ? entries.map(([c, v]) => money(v, c)).join(" and ") : "none yet";
 };
 
+/** "Covered" says what covers it: the pensions alone, or the savings that pay what the pensions leave open. */
+const gapStatusText = (status: string, monthlyGap: number | null) => {
+  if (status !== "ON_TRACK" || monthlyGap === null) return STATUS[status];
+  return monthlyGap > 0 ? "Your savings cover this to the end of the plan" : "Your pensions cover it";
+};
+
 const ageText = (y: number, m: number) => (m ? `${y} years ${m} months` : `${y} years`);
 const dateText = (iso: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : "not yet");
 
@@ -131,8 +137,9 @@ export default function OverviewView({ data }: { data: OverviewData }) {
             <>
               <p className="text-5xl font-semibold">{gap.monthlyGap === null ? "not calculated" : `${money(gap.monthlyGap, gap.currency)} a month`}</p>
               <p className="text-sm text-ink-soft">
-                {STATUS[gap.status]}. You want {money(gap.desiredMonthlyIncome, gap.currency)}; pensions give {money(gap.expectedMonthlyPension, gap.currency)} (today&apos;s money).
+                {gapStatusText(gap.status, gap.monthlyGap)}. You want {money(gap.desiredMonthlyIncome, gap.currency)}; pensions give {money(gap.expectedMonthlyPension, gap.currency)} (today&apos;s money).
               </p>
+              {data.isDemo && pensions.uk && <p className="text-sm text-ink-soft mt-1">The UK State Pension is not counted here: no exchange rate is set.</p>}
             </>
           ) : (
             <Empty text="No gap analysis saved yet." href="/calculators" action="Run one" />
