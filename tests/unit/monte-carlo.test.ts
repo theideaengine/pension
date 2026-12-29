@@ -95,6 +95,12 @@ describe("simulation", () => {
     expect(r.percentiles.p50).toBe(0);
   });
 
+  it("has one chart point per year, from today to the end of the plan", () => {
+    const r = runMonteCarlo(params({ expectedReturn: 2, returnVolatility: 0, statePensionAmount: 0, annualExpenses: 12000, yearsToRetirement: 2, yearsInRetirement: 3 }), 5, 1);
+    expect(r.yearlyProjections.map((p) => p.year)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(r.yearlyProjections.map((p) => Math.round(p.p50))).toEqual([100000, 106000, 112000, 100000, 88000, 76000]);
+  });
+
   it("rejects an empty retirement", () => {
     expect(() => runMonteCarlo(params({ yearsInRetirement: 0 }), 10)).toThrow(RangeError);
   });

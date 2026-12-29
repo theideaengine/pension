@@ -157,7 +157,10 @@ export function runMonteCarlo(params: SimulationParams, numSimulations = 10000, 
   const firstYearPension = pensionInYear(yearsToRetirement);
   const firstYearNeed = Math.max(0, annualExpenses - firstYearPension);
 
-  const projections: SimulationResult["yearlyProjections"] = [];
+  // One point per year, from today (year 0) to the end of the plan.
+  const projections: SimulationResult["yearlyProjections"] = [
+    { year: 0, p10: currentPortfolio, p25: currentPortfolio, p50: currentPortfolio, p75: currentPortfolio, p90: currentPortfolio },
+  ];
   const addYear = (y: number) => {
     const sorted = sortedYear(y);
     projections.push({
@@ -169,8 +172,7 @@ export function runMonteCarlo(params: SimulationParams, numSimulations = 10000, 
       p90: percentile(sorted, 90),
     });
   };
-  for (let y = 0; y < totalYears; y += 5) addYear(y);
-  if ((totalYears - 1) % 5 !== 0) addYear(totalYears - 1);
+  for (let y = 0; y < totalYears; y++) addYear(y);
 
   return {
     seed,

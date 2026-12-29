@@ -6,7 +6,7 @@
 
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Box,
   Typography,
@@ -25,8 +25,6 @@ import {
   Tooltip,
 } from "@mui/material";
 import {
-  LineChart,
-  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -35,6 +33,7 @@ import {
   Area,
   AreaChart,
   Legend,
+  ReferenceLine,
 } from "recharts";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
@@ -85,7 +84,8 @@ export default function MonteCarloPage() {
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [selectedScenario, setSelectedScenario] = useState<string>("");
   const [numSimulations, setNumSimulations] = useState(10000);
-  const [loading, setLoading] = useState(false);
+  const [ages, setAges] = useState({ current: 0, retire: 0 });
+  const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [executionTime, setExecutionTime] = useState<number | null>(null);
@@ -97,18 +97,13 @@ export default function MonteCarloPage() {
   }, []);
 
   const fetchScenarios = async () => {
-    setLoading(true);
     try {
       const data = await requestJson<{ scenarios: Scenario[] }>("/api/scenarios", undefined, "Could not load the scenarios");
       setScenarios(data.scenarios);
       setLoadError(null);
-      // Auto-select baseline if available
-      const baseline = data.scenarios.find((s: Scenario) => s.isBaseline);
-      if (baseline) {
-        setSelectedScenario(baseline.id);
-      } else if (data.scenarios.length > 0) {
-        setSelectedScenario(data.scenarios[0].id);
-      }
+      // The baseline first; a refresh after a run keeps what is selected.
+      const pick = data.scenarios.find((s: Scenario) => s.isBaseline) ?? data.scenarios[0];
+      if (pick) setSelectedScenario((current) => current || pick.id);
     } catch (err) {
       setLoadError(messageOf(err, "Could not load the scenarios. Reload the page to try again."));
     } finally {
@@ -116,29 +111,40 @@ export default function MonteCarloPage() {
     }
   };
 
+  const latest = useRef(0);
   const runSimulation = async () => {
     if (!selectedScenario) return;
+    const run = ++latest.current;
 
+    // The last result stays on the page until the new one is there, so nothing jumps.
     setRunning(true);
     setError(null);
-    setResult(null);
 
     try {
-      const data = await requestJson<{ result: SimulationResult; executionTimeMs: number }>(
+      const data = await requestJson<{ result: SimulationResult; currentAge: number; retirementAge: number; executionTimeMs: number }>(
         "/api/monte-carlo",
         jsonInit("POST", { scenarioId: selectedScenario, numSimulations }),
         "The simulation did not run",
       );
+      if (run !== latest.current) return; // another choice was made meanwhile
+      setAges({ current: data.currentAge, retire: data.retirementAge });
       setResult(data.result);
       setExecutionTime(data.executionTimeMs);
       // Refresh scenarios to get updated success rate
       fetchScenarios();
     } catch (err) {
+      if (run !== latest.current) return;
+      setResult(null);
       setError(messageOf(err, "The simulation did not run. Try again."));
     } finally {
-      setRunning(false);
+      if (run === latest.current) setRunning(false);
     }
   };
+
+  // Runs when the page opens and whenever the scenario or the number of runs changes, so the result always belongs to the choice above it.
+  useEffect(() => {
+    if (selectedScenario) void runSimulation();
+  }, [selectedScenario, numSimulations]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const formatCurrency = (value: number) => money.format(value, money.currency, 0);
 
@@ -225,7 +231,6 @@ export default function MonteCarloPage() {
                     <MenuItem value={1000}>1,000 (Fast)</MenuItem>
                     <MenuItem value={5000}>5,000 (Medium)</MenuItem>
                     <MenuItem value={10000}>10,000 (Standard)</MenuItem>
-                    <MenuItem value={50000}>50,000 (Precise)</MenuItem>
                   </Select>
                 </FormControl>
               </Grid>
@@ -505,11 +510,11 @@ export default function MonteCarloPage() {
                   variant="h6"
                   sx={{ color: themeColors.textPrimary, mb: 3 }}
                 >
-                  Portfolio Projection Over Time
+                  Your savings by age
                 </Typography>
                 <Box sx={{ height: 400 }}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={result.yearlyProjections}>
+                    <AreaChart data={result.yearlyProjections.map((p) => ({ ...p, age: ages.current + p.year }))}>
                       <defs>
                         <linearGradient
                           id="colorRange"
@@ -535,20 +540,18 @@ export default function MonteCarloPage() {
                         stroke={tokens.color.line}
                       />
                       <XAxis
-                        dataKey="year"
+                        dataKey="age"
+                        type="number"
+                        domain={["dataMin", "dataMax"]}
+                        ticks={result.yearlyProjections.map((p) => ages.current + p.year).filter((a, i, all) => i === 0 || i === all.length - 1 || (a % 5 === 0 && i > 1 && all.length - 1 - i > 1))}
                         stroke={themeColors.textMuted}
                         tick={{ fill: themeColors.textMuted }}
-                        label={{
-                          value: "Year",
-                          position: "bottom",
-                          fill: themeColors.textMuted,
-                        }}
                       />
                       <YAxis
                         stroke={themeColors.textMuted}
                         tick={{ fill: themeColors.textMuted }}
                         tickFormatter={(value) =>
-                          `${money.symbol}${(value / 1000000).toFixed(1)}M`
+                          value >= 1000000 ? `${money.symbol}${(value / 1000000).toFixed(1)}M` : `${money.symbol}${Math.round(value / 1000)}k`
                         }
                       />
                       <RechartsTooltip
@@ -557,12 +560,16 @@ export default function MonteCarloPage() {
                           border: `1px solid ${themeColors.secondary}`,
                           borderRadius: 8,
                         }}
-                        formatter={(value: number) => [
-                          formatCurrency(value),
-                          "",
-                        ]}
+                        formatter={(value: number) => formatCurrency(value)}
+                        labelFormatter={(age) => `Age ${age}`}
                       />
                       <Legend />
+                      <ReferenceLine
+                        x={ages.retire}
+                        stroke={themeColors.textMuted}
+                        strokeDasharray="4 4"
+                        label={{ value: `Retire at ${ages.retire}`, position: "insideTopLeft", fill: themeColors.textMuted }}
+                      />
                       <Area
                         type="monotone"
                         dataKey="p90"
@@ -570,32 +577,36 @@ export default function MonteCarloPage() {
                         fill="url(#colorRange)"
                         name="90th Percentile"
                       />
-                      <Line
+                      <Area
                         type="monotone"
+                        fill="none"
                         dataKey="p75"
                         stroke={themeColors.accent}
                         strokeDasharray="5 5"
                         dot={false}
                         name="75th Percentile"
                       />
-                      <Line
+                      <Area
                         type="monotone"
+                        fill="none"
                         dataKey="p50"
                         stroke={themeColors.primary}
                         strokeWidth={3}
                         dot={false}
                         name="Median"
                       />
-                      <Line
+                      <Area
                         type="monotone"
+                        fill="none"
                         dataKey="p25"
                         stroke={themeColors.warning}
                         strokeDasharray="5 5"
                         dot={false}
                         name="25th Percentile"
                       />
-                      <Line
+                      <Area
                         type="monotone"
+                        fill="none"
                         dataKey="p10"
                         stroke={themeColors.error}
                         strokeDasharray="3 3"

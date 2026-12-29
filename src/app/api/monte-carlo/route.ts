@@ -160,6 +160,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       simulation,
       result,
+      currentAge: scenario.currentAge,
+      retirementAge: scenario.retirementAge,
       executionTimeMs: executionTime,
     });
   } catch (error) {
