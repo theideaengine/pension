@@ -24,6 +24,7 @@ import type {
 import {
   DEFAULT_PLANNING_AGE,
   EARLIEST_AGE_LONG_INSURED,
+  childlessSurcharge,
   KRANKENVERSICHERUNG_RENTNER,
   latestFigureYear,
   PFLEGEVERSICHERUNG_RENTNER,
@@ -151,11 +152,11 @@ export function annualEntgeltpunkteToday(annualIncome: number, today: Date = new
 }
 
 /** Estimated health and care contributions a pensioner pays on the gross pension (income tax excluded). */
-export function healthAndCareDeductionRate(person: { childless?: boolean; birthDate: Date }): number {
+export function healthAndCareDeductionRate(person: { childless?: boolean; birthDate: Date }, on: Date = new Date()): number {
   const kv = KRANKENVERSICHERUNG_RENTNER.value;
   const pv = PFLEGEVERSICHERUNG_RENTNER.value;
   const surcharge = person.childless && person.birthDate.getUTCFullYear() >= pv.surchargeFromBirthYear;
-  return (kv.general + kv.averageAdditional) / 2 + pv.rate + (surcharge ? pv.childlessSurcharge : 0);
+  return (kv.general + kv.averageAdditional) / 2 + pv.rate + (surcharge ? childlessSurcharge(on) : 0);
 }
 
 function wholeMonthsBetween(from: Date, to: Date): number {
@@ -197,15 +198,17 @@ export function calculateGermanPension(inputs: GermanPensionInputs): PensionCalc
   const monthly = monthlyPensionFromFactors(totalEP, zf.zugangsfaktor, artf, rw.value);
   const retirementYears = Math.max(0, lifeExpectancy * 12 - retirementMonths) / 12;
 
+  // The pension starts the month after the age is reached. Born on the 1st, the age is reached the month before.
+  const startsAfter = inputs.birthDate.getUTCDate() === 1 ? 0 : 1;
   const retirementYear = new Date(
-    Date.UTC(birthYear, inputs.birthDate.getUTCMonth() + retirementMonths, 1),
+    Date.UTC(birthYear, inputs.birthDate.getUTCMonth() + retirementMonths + startsAfter, 1),
   ).getUTCFullYear();
   const share = taxableShare(retirementYear);
-  const deduction = monthly * healthAndCareDeductionRate(inputs);
+  const deduction = monthly * healthAndCareDeductionRate(inputs, asOf);
 
   const notes: string[] = [];
   if (share === null) {
-    notes.push("The taxable share is only shown for retirement years 2023 to 2035 (later years were not confirmed).");
+    notes.push("The taxable share is only shown for pensions that start in 2023 or later.");
   }
   if (futureEP > 0 && inputs.currentEntgeltpunkte === undefined && !inputs.earningsHistory?.length) {
     notes.push("No past Entgeltpunkte entered: only the expected future years are counted.");

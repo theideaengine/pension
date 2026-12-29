@@ -11,7 +11,7 @@
  * To update: change the value, `validFrom`, `source` and FIGURES_CHECKED_ON together.
  */
 
-export const FIGURES_CHECKED_ON = "2026-12-19";
+export const FIGURES_CHECKED_ON = "2026-12-29";
 
 export type FigureStatus = "confirmed" | "provisional" | "not-confirmed";
 
@@ -114,8 +114,8 @@ BEITRAGSBEMESSUNGSGRENZE[2026] = {
 BEITRAGSBEMESSUNGSGRENZE[2027] = {
   value: 106200, // 8,850 euro a month
   validFrom: "2027-01-01",
-  source: "https://www.deutsche-rentenversicherung.de/DRV/DE/Ueber-uns-und-Presse/Presse/Meldungen/2026/261008-bundeskabinett-sv-rechengroessen-2027.html",
-  status: "provisional", // cabinet decision; the regulation was not read as law
+  source: "https://www.deutsche-rentenversicherung.de/DRV/DE/Ueber-uns-und-Presse/Presse/Meldungen/2026/261120-sv-rechengroessen-vo-2027",
+  status: "confirmed", // the Bundesrat approved the regulation on 20 November 2026
 };
 
 /** Contribution rate of the general pension insurance, shared half and half by employee and employer. */
@@ -183,25 +183,21 @@ export function veryLongInsuredAgeMonths(birthYear: number): number {
 }
 
 /**
- * Share of a new pension that is taxable (Besteuerungsanteil). 2026 = 84 % is confirmed by the
- * Deutsche Rentenversicherung; the rule since 2023 is +0.5 points per retirement year, so 2025 = 83.5 %
- * and 2027 = 84.5 %. The year in which it reaches 100 % is NOT CONFIRMED here and is not shown.
- * Source: https://www.deutsche-rentenversicherung.de/DRV/DE/Ueber-uns-und-Presse/Presse/Meldungen/2026/20260216-steueranteil-neurentner
+ * Share of a new pension that is taxable (Besteuerungsanteil), by the year the pension starts: 82.5 % in 2023,
+ * then +0.5 points a year up to 100 % for starts from 2058. Years before 2023 are not shown.
+ * Source: https://www.gesetze-im-internet.de/estg/__22.html
  */
 export function taxableShare(retirementYear: number): { value: number; status: FigureStatus } | null {
-  if (retirementYear < 2023 || retirementYear > 2035) return null;
-  return {
-    value: (82 + 0.5 * (retirementYear - 2022)) / 100,
-    status: retirementYear === 2026 ? "confirmed" : "provisional",
-  };
+  if (retirementYear < 2023) return null;
+  return { value: Math.min(100, 82 + 0.5 * (retirementYear - 2022)) / 100, status: "confirmed" };
 }
 
 /**
  * Health and long-term-care contributions of a pensioner (estimate of the share the pensioner pays).
  * Health: 14.6 % general rate, the pension insurance pays half; the average additional contribution of
  * 2.9 % (2026) is also split half and half. Your own health fund sets its real additional rate.
- * Care: 3.6 %, paid in full by the pensioner, plus 0.6 points without children (SGB XI section 55 (3)),
- * except for people born before 1940. Not modelled: the reduction of 0.25 points for each child from the
+ * Care: 3.6 %, paid in full by the pensioner, plus a surcharge without children (SGB XI section 55 (3):
+ * 0.6 points, 0.9 from 2027), except for people born before 1940. Not modelled: the reduction of 0.25 points for each child from the
  * second to the fifth while that child is under 25.
  */
 export const KRANKENVERSICHERUNG_RENTNER: Figure<{ general: number; averageAdditional: number }> = {
@@ -210,13 +206,32 @@ export const KRANKENVERSICHERUNG_RENTNER: Figure<{ general: number; averageAddit
   source: "https://www.bundesgesundheitsministerium.de/beitraege",
   status: "confirmed",
 };
-export const PFLEGEVERSICHERUNG_RENTNER: Figure<{ rate: number; childlessSurcharge: number; surchargeFromBirthYear: number }> = {
-  value: { rate: 0.036, childlessSurcharge: 0.006, surchargeFromBirthYear: 1940 },
+export const PFLEGEVERSICHERUNG_RENTNER: Figure<{ rate: number; surchargeFromBirthYear: number }> = {
+  value: { rate: 0.036, surchargeFromBirthYear: 1940 },
   validFrom: "2025-01-01",
   // The surcharge and the birth year: https://www.gesetze-im-internet.de/sgb_11/__55.html
   source: "https://www.gesetze-im-internet.de/pbav_2025/__1.html",
   status: "confirmed",
 };
+
+/**
+ * Care surcharge without children. 0.9 from 2027: Pflegeneuordnungsgesetz, article 1 number 47 c and article 15,
+ * passed by the Bundestag (Bundesrat document 727/26) and approved by the Bundesrat on 18 December 2026
+ * (https://www.bundesregierung.de/breg-de/aktuelles/pflegeneuordnungsgesetz-2454862). The Deutsche
+ * Rentenversicherung takes it from pensions from 1 January 2027. The Bundesgesetzblatt entry was not seen.
+ */
+export const CHILDLESS_CARE_SURCHARGE: ReadonlyArray<Figure<number>> = [
+  { value: 0.006, validFrom: "2023-07-01", source: "https://www.gesetze-im-internet.de/sgb_11/__55.html", status: "confirmed" },
+  { value: 0.009, validFrom: "2027-01-01", source: "https://dserver.bundestag.de/brd/2026/0727-26.pdf", status: "confirmed" },
+];
+
+/** The surcharge in force on `date`. */
+export function childlessSurcharge(date: Date): number {
+  const iso = date.toISOString().slice(0, 10);
+  let found = CHILDLESS_CARE_SURCHARGE[0];
+  for (const f of CHILDLESS_CARE_SURCHARGE) if (f.validFrom <= iso) found = f;
+  return found.value;
+}
 
 // =============================================================================
 // UNITED KINGDOM: State Pension
@@ -260,7 +275,11 @@ export const UK_DEFERRAL_RATE_PER_9_WEEKS: Figure<number> = {
   status: "confirmed",
 };
 
-/** Voluntary (Class 3) National Insurance, pounds a week, tax year 2026 to 2027. */
+/**
+ * Voluntary (Class 3) National Insurance, pounds a week, tax year 2026 to 2027.
+ * For 2027 to 2028 the Budget 2026 tables show 19.05; not used until it is law:
+ * https://www.gov.uk/government/publications/budget-2026-overview-of-tax-legislation-and-rates-ootlar/annex-a-rates-and-allowances
+ */
 export const UK_CLASS_3_WEEKLY: Figure<number> = {
   value: 18.4,
   validFrom: "2026-04-06",
@@ -276,21 +295,26 @@ export const UK_TRIPLE_LOCK: Figure<{ floor: number; lastRise: number }> = {
   status: "confirmed",
 };
 
-/** The 2027 to 2028 rates have not been announced on gov.uk (only press forecasts), so they are not used. */
+/** The 2027 to 2028 rates are on gov.uk as proposed (see above), not as confirmed, so they are not used. */
 export const UK_2027_RATES_STATUS: FigureStatus = "not-confirmed";
 
 export const UK_STATE_PENSION_AGE_SOURCE = "https://www.gov.uk/government/publications/state-pension-age-timetable/state-pension-age-timetable";
 
 /** Everything the screens print under "figures as of". */
-export function figuresSummary() {
-  const rw = currentRentenwert(new Date());
+export function figuresSummary(today: Date = new Date()) {
+  const rw = currentRentenwert(today);
+  const year = latestFigureYear(today);
+  const average = getDurchschnittsentgelt(year);
+  const ceiling = getBeitragsbemessungsgrenze(year);
   return {
     checkedOn: FIGURES_CHECKED_ON,
     germany: {
       aktuellerRentenwert: rw.value,
       validFrom: rw.validFrom,
-      durchschnittsentgelt2026: DURCHSCHNITTSENTGELT[2026].value,
-      beitragsbemessungsgrenze2026: BEITRAGSBEMESSUNGSGRENZE[2026].value,
+      year,
+      durchschnittsentgelt: average.value,
+      durchschnittsentgeltProvisional: average.status === "provisional",
+      beitragsbemessungsgrenze: ceiling.value,
       beitragssatz: BEITRAGSSATZ.value,
     },
     uk: {

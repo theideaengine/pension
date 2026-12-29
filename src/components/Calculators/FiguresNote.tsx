@@ -8,7 +8,7 @@ export default function FiguresNote({ country }: { country: "germany" | "uk" | "
       Figures as of {FIGURES_CHECKED_ON}.{" "}
       {country !== "uk" && (
         <>
-          Germany: pension value {f.germany.aktuellerRentenwert.toFixed(2).replace(".", ",")} euro per point (from {f.germany.validFrom}), average earnings 2026 {f.germany.durchschnittsentgelt2026.toLocaleString("en-GB")} euro (provisional), contribution ceiling 2026 {f.germany.beitragsbemessungsgrenze2026.toLocaleString("en-GB")} euro.{" "}
+          Germany: pension value {f.germany.aktuellerRentenwert.toFixed(2).replace(".", ",")} euro per point (from {f.germany.validFrom}), average earnings {f.germany.year} {f.germany.durchschnittsentgelt.toLocaleString("en-GB")} euro{f.germany.durchschnittsentgeltProvisional ? " (provisional)" : ""}, contribution ceiling {f.germany.year} {f.germany.beitragsbemessungsgrenze.toLocaleString("en-GB")} euro.{" "}
         </>
       )}
       {country !== "germany" && (

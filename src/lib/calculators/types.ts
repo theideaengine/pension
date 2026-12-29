@@ -32,7 +32,7 @@ export interface GermanPensionInputs {
   hasLongInsuredPeriod?: boolean;
   /** 45 years of qualifying time: retirement before the standard age without deductions from a set age. */
   hasVeryLongInsuredPeriod?: boolean;
-  /** No children: care insurance costs 0.6 points more. */
+  /** No children: care insurance costs more (the surcharge in force on the day, see constants.ts). */
   childless?: boolean;
   lifeExpectancy?: number;
   /** Day the calculation is made; defaults to now. */

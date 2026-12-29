@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { OptimalRetirementAnalysis, PensionCalculationResult } from "@/lib/calculators/types";
+import { childlessSurcharge } from "@/lib/calculators/constants";
 import { regelaltersgrenze } from "@/lib/calculators/german-pension";
 import { jsonInit, requestJson } from "@/lib/client-api";
 import { Check, ErrorNote, SaveButton, NumberField, Field, Row, ageText, money, post, type ApiFailure } from "./ui";
@@ -91,7 +92,7 @@ export function GermanPensionCalculator() {
         <NumberField label="Planned retirement age (years, 63.5 = 63 years 6 months)" value={retirementAge} onChange={setRetirementAge} min={60} max={75} hint="Empty = standard retirement age." />
         <Check label="I have 35 years of qualifying time (retirement from 63, with deductions)" checked={long35} onChange={setLong35} />
         <Check label="I have 45 years of qualifying time (earlier retirement without deductions from a set age)" checked={long45} onChange={setLong45} />
-        <Check label="I have no children (care insurance costs 0.6 points more)" checked={childless} onChange={setChildless} />
+        <Check label={`I have no children (care insurance costs ${(childlessSurcharge(new Date()) * 100).toFixed(1)} points more)`} checked={childless} onChange={setChildless} />
         <NumberField label="Planning until age" value={lifeExpectancy} onChange={setLifeExpectancy} min={60} max={110} />
         <button type="submit" className="btn-primary" disabled={busy}>
           {busy ? "Calculating..." : "Calculate"}

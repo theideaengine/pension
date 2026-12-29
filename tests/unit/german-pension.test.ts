@@ -169,7 +169,7 @@ describe("full calculation", () => {
   });
 
   it("people without children pay 0.6 points more for care, except those born before 1940", () => {
-    const rate = (born: string, childless?: boolean) => healthAndCareDeductionRate({ birthDate: new Date(`${born}T00:00:00Z`), childless });
+    const rate = (born: string, childless?: boolean) => healthAndCareDeductionRate({ birthDate: new Date(`${born}T00:00:00Z`), childless }, AS_OF);
     expect(rate("1965-01-01", true) - rate("1965-01-01", false)).toBeCloseTo(0.006, 10);
     expect(rate("1965-01-01")).toBe(rate("1965-01-01", false));
     expect(rate("1939-12-31", true)).toBe(rate("1939-12-31", false));
@@ -184,7 +184,10 @@ describe("full calculation", () => {
     expect(taxableShare(2026)?.value).toBeCloseTo(0.84, 6);
     expect(taxableShare(2025)?.value).toBeCloseTo(0.835, 6);
     expect(taxableShare(2027)?.value).toBeCloseTo(0.845, 6);
-    expect(taxableShare(2050)).toBeNull();
+    expect(taxableShare(2050)?.value).toBeCloseTo(0.96, 6);
+    expect(taxableShare(2058)?.value).toBe(1);
+    expect(taxableShare(2070)?.value).toBe(1);
+    expect(taxableShare(2022)).toBeNull();
   });
 
   it("the standard age follows the birth year table", () => {
