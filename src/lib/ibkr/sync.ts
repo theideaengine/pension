@@ -5,6 +5,7 @@
  * Maps IBKR positions to PortfolioHolding, transactions to Transaction model.
  */
 
+import { capDecimal } from "@/lib/decimal";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import {
@@ -113,6 +114,12 @@ export async function syncPositions(
   return { updated, errors };
 }
 
+/** The gain as a share of what was paid (value minus gain). The gateway's average cost is not per unit for every asset. */
+function gainPercent(value: number, gain: number): number {
+  const paid = Math.abs(value - gain);
+  return paid > 0 ? capDecimal((gain / paid) * 100, 8, 4) : 0;
+}
+
 /** The symbol a position is stored under. */
 function symbolOf(pos: IBKRPosition): string {
   return pos.ticker?.toUpperCase() || pos.contractDesc;
@@ -134,6 +141,7 @@ async function upsertHolding(
     currentPrice: pos.mktPrice,
     currentValue: pos.mktValue,
     unrealizedPnL: pos.unrealizedPnl,
+    unrealizedPnLPercent: gainPercent(pos.mktValue, pos.unrealizedPnl),
     currency: pos.currency || "USD",
     lastUpdated: new Date(),
   };

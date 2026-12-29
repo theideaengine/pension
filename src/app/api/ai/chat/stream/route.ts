@@ -158,6 +158,7 @@ export async function POST(request: NextRequest) {
         prisma.germanPension
           .findMany({
             where: { userId },
+            orderBy: { updatedAt: "desc" },
             select: { calculatedMonthlyPension: true },
           })
           .catch(() => []),
@@ -181,17 +182,19 @@ export async function POST(request: NextRequest) {
             type: true,
             symbol: true,
             amount: true,
+            currency: true,
             transactionDate: true,
           },
         }),
         // Dividends
         prisma.dividend
-          .aggregate({
+          .groupBy({
+            by: ["currency"],
             where: { userId, payDate: { gte: thirtyDaysAgo } },
             _sum: { totalAmount: true },
             _count: true,
           })
-          .catch(() => ({ _sum: { totalAmount: null }, _count: 0 })),
+          .catch(() => []),
         // IBKR connection
         prisma.iBKRConnection
           .findUnique({
@@ -241,11 +244,12 @@ export async function POST(request: NextRequest) {
             : 0,
       }));
 
-      // Pension summary
-      const germanMonthly = germanPensions.reduce(
-        (s, p) => s + (Number(p.calculatedMonthlyPension) || 0),
-        0,
-      );
+      // Pension summary. Every save of the calculator adds a record, so only the newest calculated one counts.
+      const germanMonthly = Number(germanPensions.find((p) => p.calculatedMonthlyPension)?.calculatedMonthlyPension ?? 0);
+
+      // Dividends of the last 30 days, one total per currency
+      const dividendTotals = Object.fromEntries(dividends.map((d) => [d.currency, Number(d._sum?.totalAmount ?? 0)]));
+      const dividendCount = dividends.reduce((n, d) => n + Number(d._count), 0);
       const ukMonthlyGBP = ukPensions.reduce(
         (s, p) => s + (Number(p.annualEstimate) || 0) / 12,
         0,
@@ -286,12 +290,12 @@ export async function POST(request: NextRequest) {
           type: t.type,
           symbol: t.symbol || undefined,
           amount: Number(t.amount) || 0,
+          currency: t.currency,
           date: t.transactionDate.toISOString().split("T")[0],
         })),
-        dividendIncomeMonthly: dividends._sum.totalAmount
-          ? Number(dividends._sum.totalAmount)
-          : undefined,
-        upcomingDividends: dividends._count || undefined,
+        dividendIncomeMonthly: dividendTotals.EUR || undefined,
+        dividendIncomeOtherCurrencies: Object.fromEntries(Object.entries(dividendTotals).filter(([c, v]) => c !== "EUR" && v !== 0)),
+        upcomingDividends: dividendCount || undefined,
         ibkrConnected: ibkrConn?.status === "connected",
         ibkrLastSync: ibkrConn?.lastSync
           ? ibkrConn.lastSync.toISOString().split("T")[0]

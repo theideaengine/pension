@@ -111,10 +111,12 @@ export interface FinancialContext {
     type: string;
     symbol?: string;
     amount: number;
+    currency?: string;
     date: string;
   }>;
   upcomingDividends?: number;
-  dividendIncomeMonthly?: number;
+  dividendIncomeMonthly?: number; // euro dividends only
+  dividendIncomeOtherCurrencies?: Record<string, number>; // not converted
 
   // IBKR Connection
   ibkrConnected?: boolean;
@@ -223,10 +225,14 @@ Guidelines:
     }
 
     // Income
-    if (context.dividendIncomeMonthly || context.upcomingDividends) {
+    const otherDividends = Object.entries(context.dividendIncomeOtherCurrencies ?? {});
+    if (context.dividendIncomeMonthly || context.upcomingDividends || otherDividends.length) {
       prompt += `\n\nINCOME:`;
       if (context.dividendIncomeMonthly)
         prompt += `\n- Monthly Dividend Income: €${context.dividendIncomeMonthly.toFixed(0)}`;
+      for (const [ccy, v] of otherDividends) {
+        prompt += `\n- Monthly Dividend Income in ${ccy} (not converted): ${v.toFixed(0)}`;
+      }
       if (context.upcomingDividends)
         prompt += `\n- Upcoming Dividends: ${context.upcomingDividends}`;
     }
@@ -240,7 +246,7 @@ Guidelines:
         .slice(0, 5)
         .map(
           (t) =>
-            `\n- ${t.date}: ${t.type}${t.symbol ? ` ${t.symbol}` : ""} €${t.amount.toFixed(0)}`,
+            `\n- ${t.date}: ${t.type}${t.symbol ? ` ${t.symbol}` : ""} ${t.currency && t.currency !== "EUR" ? `${t.amount.toFixed(0)} ${t.currency}` : `€${t.amount.toFixed(0)}`}`,
         )
         .join("");
     }

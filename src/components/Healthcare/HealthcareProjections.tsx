@@ -31,6 +31,7 @@ interface Projection {
 interface ProjectionsData {
   currency: string;
   baseAnnualCost: number;
+  baseFromThisYear: boolean;
   inflationRate: number;
   projections: Projection[];
   totalProjectedCost: number;
@@ -128,7 +129,7 @@ export function HealthcareProjections() {
               variant="body2"
               sx={{ color: themeColors.textSecondary }}
             >
-              Current Annual Cost
+              {data.baseFromThisYear ? "Entered So Far This Year" : "Current Annual Cost"}
             </Typography>
             <Typography
               variant="h5"
@@ -148,7 +149,7 @@ export function HealthcareProjections() {
               variant="h5"
               sx={{ color: themeColors.primary, fontWeight: 600 }}
             >
-              {data.projections[years] ? money.format(data.projections[years].projectedCost, data.currency, 0) : "-"}
+              {data.projections[years] ? money.format(data.projections[years].retirementProjectedCost, data.currency, 0) : "-"}
             </Typography>
           </Box>
           <Box sx={{ p: 2, bgcolor: themeColors.surfaceRaised, borderRadius: 2 }}>
@@ -237,18 +238,18 @@ export function HealthcareProjections() {
             {data.projections.slice(0, years + 1).map((projection, index) => {
               const height =
                 (projection.retirementProjectedCost / maxCost) * 180;
-              const isRetirement = index >= 10;
+              const isRaised = index >= 10;
 
               return (
                 <Tooltip
                   key={projection.year}
-                  title={`${projection.year}: ${money.format(projection.retirementProjectedCost, data.currency, 0)}${isRetirement ? " (retirement)" : ""}`}
+                  title={`${projection.year}: ${money.format(projection.retirementProjectedCost, data.currency, 0)}${isRaised ? " (with the 1.5x assumption)" : ""}`}
                 >
                   <Box
                     sx={{
                       flex: 1,
                       height: `${height}px`,
-                      bgcolor: isRetirement
+                      bgcolor: isRaised
                         ? themeColors.secondary
                         : themeColors.primary,
                       borderRadius: "4px 4px 0 0",
@@ -294,7 +295,7 @@ export function HealthcareProjections() {
               variant="caption"
               sx={{ color: themeColors.textSecondary }}
             >
-              Working Years
+              First 10 years
             </Typography>
           </Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
@@ -310,7 +311,7 @@ export function HealthcareProjections() {
               variant="caption"
               sx={{ color: themeColors.textSecondary }}
             >
-              Retirement (1.5x multiplier)
+              From year 10 (1.5x, an assumption)
             </Typography>
           </Box>
         </Box>
@@ -324,10 +325,10 @@ export function HealthcareProjections() {
             sx={{ color: themeColors.textSecondary }}
           >
             <strong>Assumptions:</strong> Healthcare inflation at{" "}
-            {data.assumptions.healthcareInflationRate}%, retirement costs
-            increase by{" "}
+            {data.assumptions.healthcareInflationRate}%, costs are
+            assumed to be{" "}
             {((data.assumptions.retirementCostMultiplier - 1) * 100).toFixed(0)}
-            % after year 10. {data.assumptions.note}.
+            % higher from year 10 on, whatever your age. {data.assumptions.note}.
           </Typography>
         </Box>
       </CardContent>

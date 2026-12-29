@@ -47,7 +47,7 @@ export function UKPensionCalculator() {
         <Field label="Date of birth" hint="Born 6 October 1954 or later.">
           {(id) => <input id={id} type="date" required className="form-input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />}
         </Field>
-        <NumberField label="Qualifying National Insurance years so far" value={years} onChange={setYears} min={0} max={60} hint="Your State Pension forecast on gov.uk shows this number." />
+        <NumberField label="Qualifying National Insurance years so far" value={years} onChange={setYears} min={0} max={60} hint="Your State Pension forecast on gov.uk shows this number. 35 years give the full amount if your record started after April 2016; an older, contracted-out record usually needs more." />
         <NumberField label="Weeks you would defer claiming after State Pension age" value={deferral} onChange={setDeferral} min={0} hint="1 % more for every 9 weeks." />
         <NumberField label="Voluntary years you could still buy (optional)" value={buy} onChange={setBuy} min={0} max={35} />
         <NumberField label="Pounds to euro rate (optional)" value={rate} onChange={setRate} hint="Only used to show euro amounts. No rate is built in: enter today's." />

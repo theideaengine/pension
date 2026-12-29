@@ -235,7 +235,7 @@ export function PropertyList() {
                   variant="body2"
                   sx={{ color: themeColors.textSecondary }}
                 >
-                  Total Value
+                  Total Value (whole properties)
                 </Typography>
                 <Typography
                   variant="h5"
@@ -249,7 +249,7 @@ export function PropertyList() {
                   variant="body2"
                   sx={{ color: themeColors.textSecondary }}
                 >
-                  Total Equity
+                  Total Equity (whole properties)
                 </Typography>
                 <Typography
                   variant="h5"

@@ -24,7 +24,7 @@ const emptySource = (): SourceForm => ({ name: "", type: "other", amount: "", cu
 const STATUS_TEXT: Record<string, string> = {
   SURPLUS: "Pensions cover the wanted income",
   ON_TRACK: "A gap exists, and your savings cover it",
-  AT_RISK: "Savings cover most of the gap",
+  AT_RISK: "Not covered: up to a tenth of the income you want",
   CRITICAL: "A large part of the gap is not covered",
 };
 

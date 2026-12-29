@@ -84,18 +84,23 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // If no recurring expenses, use historical average
+    // If no recurring expenses, use the average of the complete years. The current year is only partly entered:
+    // it counts when there is nothing else, and the page then says so.
+    let baseFromThisYear = false;
     if (baseAnnualCost === 0 && historicalExpenses.length > 0) {
-      const totalHistorical = historicalExpenses.reduce(
-        (sum, e) => sum + Number(e._sum.outOfPocket || 0),
-        0,
-      );
-      baseAnnualCost = totalHistorical / historicalExpenses.length;
+      const complete = historicalExpenses.filter((e) => e.year < currentYear);
+      const used = complete.length > 0 ? complete : historicalExpenses.filter((e) => e.year === currentYear);
+      baseFromThisYear = complete.length === 0 && used.length > 0;
+      const total = used.reduce((sum, e) => sum + Number(e._sum.outOfPocket || 0), 0);
+      baseAnnualCost = used.length > 0 ? total / used.length : 0;
     }
 
     // Nothing entered: the projection stays at zero and the page says so. No cost is invented.
 
-    // Project future costs with inflation
+    // Assumption of this app, shown on the page: half as much again from year 10 on
+    const retirementMultiplier = 1.5;
+
+    // Project future costs with inflation: this year (0) and the `yearsToProject` years after it
     const projections = [];
     let cumulativeCost = 0;
 
@@ -103,29 +108,25 @@ export async function GET(request: NextRequest) {
       const year = currentYear + i;
       const inflationMultiplier = Math.pow(1 + inflationRate / 100, i);
       const projectedCost = baseAnnualCost * inflationMultiplier;
-      cumulativeCost += projectedCost;
+      const retirementProjectedCost = i >= 10 ? projectedCost * retirementMultiplier : projectedCost;
+      cumulativeCost += retirementProjectedCost;
 
       projections.push({
         year,
         projectedCost: Math.round(projectedCost * 100) / 100,
+        retirementProjectedCost: Math.round(retirementProjectedCost * 100) / 100,
         cumulativeCost: Math.round(cumulativeCost * 100) / 100,
         inflationMultiplier: Math.round(inflationMultiplier * 1000) / 1000,
       });
     }
 
-    // Assumption of this app, shown on the page: half as much again from year 10 on
-    const retirementMultiplier = 1.5;
-    const retirementProjections = projections.map((p, i) => ({
-      ...p,
-      retirementProjectedCost:
-        i >= 10
-          ? Math.round(p.projectedCost * retirementMultiplier * 100) / 100
-          : p.projectedCost,
-    }));
+    // The total over N years is the first N of those bars
+    const totalProjectedCost = yearsToProject > 0 ? projections[yearsToProject - 1].cumulativeCost : 0;
 
     return NextResponse.json({
       currency: display,
       baseAnnualCost: Math.round(baseAnnualCost * 100) / 100,
+      baseFromThisYear,
       inflationRate,
       yearsProjected: yearsToProject,
       historicalYears: historicalExpenses.map((e) => ({
@@ -133,8 +134,8 @@ export async function GET(request: NextRequest) {
         totalCost: Number(e._sum.amount || 0),
         outOfPocket: Number(e._sum.outOfPocket || 0),
       })),
-      projections: retirementProjections,
-      totalProjectedCost: Math.round(cumulativeCost * 100) / 100,
+      projections,
+      totalProjectedCost,
       recurringExpensesCount: newest.size,
       assumptions: {
         healthcareInflationRate: inflationRate,

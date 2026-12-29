@@ -132,7 +132,7 @@ Broker access is read-only: the app reads positions, balances and dividends. It 
 All figures live in one file, `src/lib/calculators/constants.ts`, each with its source address, the date it is valid from and a status (`confirmed`, `provisional`, `not-confirmed`). To update a year, change the value, the date and the source together.
 
 - **German statutory pension**: monthly pension = Entgeltpunkte x Zugangsfaktor x Rentenartfaktor x aktueller Rentenwert. Results are at today's pension value, so they are comparable with today's prices. Not modelled: Grundrente, disability and survivors' pensions, child-raising credits, years in the former East before 2025, income tax.
-- **UK State Pension**: the full new State Pension times qualifying years divided by 35, at least 10 years. Not modelled: contracted-out deductions, living abroad.
+- **UK State Pension**: the full new State Pension times qualifying years divided by 35, at least 10 years. The 35 hold for records that started after April 2016; an older, contracted-out record usually needs more. Not modelled: contracted-out deductions, living abroad.
 - **Retirement gap and projection**: everything is in today's money. Inflation is taken out of investment returns, a pension that rises with inflation stays flat in the results, a fixed pension loses value, fees reduce the return, and different currencies are never added together (you give the exchange rate yourself).
 - **Monte Carlo**: yearly returns are log-normal, the random numbers come from a seed, and the same seed and inputs give the same result. Saving and spending are taken at the end of each year, so the success rate is a little optimistic. A path that runs out of money stays at zero; success means money is left at the end of the plan.
 
