@@ -74,10 +74,13 @@ export async function GET() {
 
     // Totals add up only properties in the display currency; the rest are listed per currency.
     // A property's mortgage balance counts the mortgages in the property's own currency.
+    // Value, balance and equity totals are your ownership share; wholeValue and wholeEquity are the whole properties.
     const display = await getDisplayCurrency(session.user.id);
     let totalValue = 0;
     let totalEquity = 0;
     let totalMortgageBalance = 0;
+    let wholeValue = 0;
+    let wholeEquity = 0;
     let monthlyRentalIncome = 0;
     let monthlyExpenses = 0;
 
@@ -86,11 +89,14 @@ export async function GET() {
         .filter((m) => m.currency === p.currency)
         .reduce((sum, m) => sum + Number(m.currentBalance), 0);
       const equity = Number(p.currentValue) - mortgageBalance;
+      const share = Number(p.ownershipPercent) / 100;
 
       if (p.currency === display) {
-        totalValue += Number(p.currentValue);
-        totalMortgageBalance += mortgageBalance;
-        totalEquity += equity;
+        totalValue += Number(p.currentValue) * share;
+        totalMortgageBalance += mortgageBalance * share;
+        totalEquity += equity * share;
+        wholeValue += Number(p.currentValue);
+        wholeEquity += equity;
         monthlyRentalIncome += Number(p.rentalIncome || 0);
         monthlyExpenses += Number(p.monthlyExpenses || 0);
       }
@@ -129,12 +135,14 @@ export async function GET() {
         otherCurrencies: totalsByCurrency(
           properties.filter((p) => p.currency !== display),
           (p) => p.currency,
-          (p) => Number(p.currentValue),
+          (p) => (Number(p.currentValue) * Number(p.ownershipPercent)) / 100,
         ),
         totalProperties: properties.length,
         totalValue,
         totalMortgageBalance,
         totalEquity,
+        wholeValue,
+        wholeEquity,
         monthlyRentalIncome,
         monthlyExpenses,
         netMonthlyIncome: monthlyRentalIncome - monthlyExpenses,

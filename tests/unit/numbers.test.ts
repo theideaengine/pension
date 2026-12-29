@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { childlessSurcharge, figuresSummary } from "@/lib/calculators/constants";
+import { childlessSurcharge, figuresSummary, ukRatesName } from "@/lib/calculators/constants";
 import { calculateGermanPension } from "@/lib/calculators/german-pension";
 
 // A mocked database: every write is recorded; `rows` says what a "model.method" answers.
@@ -123,12 +123,49 @@ describe("healthcare projection", () => {
   });
 });
 
+describe("property totals", () => {
+  it("are your share, with the whole properties beside them", async () => {
+    const property = (currency: string, currentValue: number, ownershipPercent: number, owed: number) => ({
+      currency,
+      currentValue,
+      ownershipPercent,
+      purchasePrice: currentValue,
+      mortgages: owed ? [{ currency, currentBalance: owed }] : [],
+    });
+    db.rows["property.findMany"] = [property("EUR", 400_000, 50, 100_000), property("EUR", 100_000, 100, 0), property("USD", 200_000, 25, 0)];
+    const { GET } = await import("@/app/api/properties/route");
+    const { summary } = await (await GET()).json();
+    expect(summary).toMatchObject({ totalValue: 300_000, totalMortgageBalance: 50_000, totalEquity: 250_000, wholeValue: 500_000, wholeEquity: 400_000 });
+    expect(summary.otherCurrencies).toEqual({ USD: 50_000 });
+  });
+});
+
+describe("the name of the UK rate", () => {
+  it("is this year's only until the next tax year starts", () => {
+    expect(ukRatesName("2026-04-06", new Date("2027-04-05T12:00:00Z"))).toBe("this year's rates");
+    expect(ukRatesName("2026-04-06", new Date("2027-04-06T12:00:00Z"))).toBe("the rates from 2026-04-06");
+  });
+});
+
 describe("what the AI adviser is told", () => {
+  it("counts as upcoming only dividends from today on, and as income only those already paid", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2030-06-20T15:00:00Z"));
+    db.rows["dividend.count"] = 2;
+    const { POST } = await import("@/app/api/ai/chat/stream/route");
+    await (await POST(request("ai/chat/stream", { message: "Dividends?", includeContext: true }))).text();
+
+    const where = (method: string) => db.calls.find((c) => c.model === "dividend" && c.method === method)?.args.where.payDate;
+    expect(where("count")).toEqual({ gte: new Date("2030-06-20T00:00:00Z") });
+    expect(where("groupBy").lte).toEqual(new Date("2030-06-20T15:00:00Z"));
+    expect(db.prompt).toContain("Upcoming Dividends: 2");
+  });
+
   it("counts one German pension and keeps currencies apart", async () => {
     db.rows["germanPension.findMany"] = [{ calculatedMonthlyPension: null }, { calculatedMonthlyPension: 1200 }, { calculatedMonthlyPension: 1100 }];
     db.rows["dividend.groupBy"] = [
-      { currency: "EUR", _sum: { totalAmount: 10 }, _count: 1 },
-      { currency: "USD", _sum: { totalAmount: 25 }, _count: 2 },
+      { currency: "EUR", _sum: { totalAmount: 10 } },
+      { currency: "USD", _sum: { totalAmount: 25 } },
     ];
     db.rows["transaction.count"] = 2;
     db.rows["transaction.findMany"] = [

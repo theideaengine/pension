@@ -113,6 +113,7 @@ export async function POST(request: NextRequest) {
         recentTxCount,
         recentTxDetails,
         dividends,
+        upcomingDividends,
         ibkrConn,
         advisorPrefs,
         baselineScenario,
@@ -190,11 +191,14 @@ export async function POST(request: NextRequest) {
         prisma.dividend
           .groupBy({
             by: ["currency"],
-            where: { userId, payDate: { gte: thirtyDaysAgo } },
+            where: { userId, payDate: { gte: thirtyDaysAgo, lte: new Date() } },
             _sum: { totalAmount: true },
-            _count: true,
           })
           .catch(() => []),
+        // Dividends still to be paid: from today (dates are stored as UTC days)
+        prisma.dividend
+          .count({ where: { userId, payDate: { gte: new Date(new Date().toISOString().slice(0, 10)) } } })
+          .catch(() => 0),
         // IBKR connection
         prisma.iBKRConnection
           .findUnique({
@@ -249,7 +253,6 @@ export async function POST(request: NextRequest) {
 
       // Dividends of the last 30 days, one total per currency
       const dividendTotals = Object.fromEntries(dividends.map((d) => [d.currency, Number(d._sum?.totalAmount ?? 0)]));
-      const dividendCount = dividends.reduce((n, d) => n + Number(d._count), 0);
       const ukMonthlyGBP = ukPensions.reduce(
         (s, p) => s + (Number(p.annualEstimate) || 0) / 12,
         0,
@@ -295,7 +298,7 @@ export async function POST(request: NextRequest) {
         })),
         dividendIncomeMonthly: dividendTotals.EUR || undefined,
         dividendIncomeOtherCurrencies: Object.fromEntries(Object.entries(dividendTotals).filter(([c, v]) => c !== "EUR" && v !== 0)),
-        upcomingDividends: dividendCount || undefined,
+        upcomingDividends: upcomingDividends || undefined,
         ibkrConnected: ibkrConn?.status === "connected",
         ibkrLastSync: ibkrConn?.lastSync
           ? ibkrConn.lastSync.toISOString().split("T")[0]

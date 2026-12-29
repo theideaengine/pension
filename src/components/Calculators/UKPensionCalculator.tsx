@@ -5,6 +5,7 @@ import type { UKPensionResult, VoluntaryNIAnalysis } from "@/lib/calculators/uk-
 import { jsonInit, requestJson } from "@/lib/client-api";
 import { ErrorNote, Field, SaveButton, NumberField, Row, ageText, money, post, type ApiFailure } from "./ui";
 import FiguresNote from "./FiguresNote";
+import { ukRatesName } from "@/lib/calculators/constants";
 
 type UKResult = UKPensionResult & { voluntaryNI: VoluntaryNIAnalysis | null };
 
@@ -61,7 +62,7 @@ export function UKPensionCalculator() {
         {error && <ErrorNote message={error.message} details={error.details} />}
         {result && (
           <div className="result-card-hero" data-testid="uk-result">
-            <p className="text-sm text-ink-soft">State Pension, at this year&apos;s rates</p>
+            <p className="text-sm text-ink-soft">State Pension, at {ukRatesName(result.ratesValidFrom)}</p>
             <p className="text-4xl font-semibold">{money(result.weeklyPension, "GBP", 2)} a week</p>
             <p className="text-sm text-ink-soft mt-1">
               {money(result.monthlyPension, "GBP", 2)} a month, {money(result.annualPension, "GBP", 0)} a year

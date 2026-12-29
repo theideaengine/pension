@@ -81,6 +81,8 @@ interface Summary {
   totalValue: number;
   totalMortgageBalance: number;
   totalEquity: number;
+  wholeValue: number;
+  wholeEquity: number;
   monthlyRentalIncome: number;
   monthlyExpenses: number;
   netMonthlyIncome: number;
@@ -235,7 +237,7 @@ export function PropertyList() {
                   variant="body2"
                   sx={{ color: themeColors.textSecondary }}
                 >
-                  Total Value (whole properties)
+                  Total Value
                 </Typography>
                 <Typography
                   variant="h5"
@@ -243,13 +245,18 @@ export function PropertyList() {
                 >
                   {money.format(summary.totalValue, summary.currency, 0)}
                 </Typography>
+                {summary.wholeValue !== summary.totalValue && (
+                  <Typography variant="caption" sx={{ color: themeColors.textSecondary }}>
+                    Your share. Whole properties: {money.format(summary.wholeValue, summary.currency, 0)}
+                  </Typography>
+                )}
               </Box>
               <Box sx={{ p: 2, bgcolor: themeColors.surfaceRaised, borderRadius: 2 }}>
                 <Typography
                   variant="body2"
                   sx={{ color: themeColors.textSecondary }}
                 >
-                  Total Equity (whole properties)
+                  Total Equity
                 </Typography>
                 <Typography
                   variant="h5"
@@ -257,6 +264,11 @@ export function PropertyList() {
                 >
                   {money.format(summary.totalEquity, summary.currency, 0)}
                 </Typography>
+                {summary.wholeEquity !== summary.totalEquity && (
+                  <Typography variant="caption" sx={{ color: themeColors.textSecondary }}>
+                    Your share. Whole properties: {money.format(summary.wholeEquity, summary.currency, 0)}
+                  </Typography>
+                )}
               </Box>
               <Box sx={{ p: 2, bgcolor: themeColors.surfaceRaised, borderRadius: 2 }}>
                 <Typography
@@ -466,6 +478,13 @@ export function PropertyList() {
                         </Typography>
                       </Box>
                     </Box>
+
+                    {property.ownershipPercent < 100 && (
+                      <Typography variant="caption" sx={{ color: themeColors.textSecondary, display: "block", mb: 2 }}>
+                        Your share ({property.ownershipPercent} %): value {money.format((property.currentValue * property.ownershipPercent) / 100, property.currency, 0)}, equity{" "}
+                        {money.format((property.equity * property.ownershipPercent) / 100, property.currency, 0)}
+                      </Typography>
+                    )}
 
                     {property.mortgages.length > 0 && (
                       <Box

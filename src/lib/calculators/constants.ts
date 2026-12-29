@@ -300,6 +300,12 @@ export const UK_2027_RATES_STATUS: FigureStatus = "not-confirmed";
 
 export const UK_STATE_PENSION_AGE_SOURCE = "https://www.gov.uk/government/publications/state-pension-age-timetable/state-pension-age-timetable";
 
+/** How the screens name the UK rate: "this year's" only until the next tax year starts, a year after `validFrom`. */
+export function ukRatesName(validFrom: string, today: Date = new Date()): string {
+  const next = `${Number(validFrom.slice(0, 4)) + 1}${validFrom.slice(4)}`;
+  return today.toISOString().slice(0, 10) < next ? "this year's rates" : `the rates from ${validFrom}`;
+}
+
 /** Everything the screens print under "figures as of". */
 export function figuresSummary(today: Date = new Date()) {
   const rw = currentRentenwert(today);

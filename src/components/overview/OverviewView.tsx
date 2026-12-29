@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 import type { OverviewData } from "@/lib/overview-types";
+import { ukRatesName } from "@/lib/calculators/constants";
 import { formatMoney, otherCurrencyNote } from "@/lib/display-currency";
 
 const money = formatMoney;
@@ -112,7 +113,7 @@ export default function OverviewView({ data }: { data: OverviewData }) {
           {pensions.uk ? (
             <>
               <p className="text-3xl font-semibold">{pensions.uk.monthlyGBP === null ? "not calculated" : money(pensions.uk.monthlyGBP, "GBP")}</p>
-              <p className="text-sm text-ink-soft">a month at this year&apos;s rates, from age {ageText(pensions.uk.statePensionAge.years, pensions.uk.statePensionAge.months)}</p>
+              <p className="text-sm text-ink-soft">a month at {ukRatesName(figures.ukRatesValidFrom, new Date(data.asOf))}, from age {ageText(pensions.uk.statePensionAge.years, pensions.uk.statePensionAge.months)}</p>
               <p className="text-sm mt-1">{pensions.uk.qualifyingYears} qualifying years.</p>
             </>
           ) : (
